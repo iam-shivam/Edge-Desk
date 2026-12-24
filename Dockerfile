@@ -18,6 +18,7 @@ COPY private_bots.py bot_answers.py nse_calls.py nse_mcp.py openalgo_quotes.py .
 COPY options_flow.py context_feed.py experiments.py ./
 COPY quant_lab.py pairs_lab.py portfolio_lab.py risk_paths.py ./
 COPY index.html app.js style.css quant.js trading.js trading.css ./
+COPY derivatives.py option_math.py vol_models.py volatility.js derivatives.js derivatives.css payoff.js payoff.css ./
 
 USER 10001:10001
 EXPOSE 8787

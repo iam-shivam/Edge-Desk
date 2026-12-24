@@ -5,10 +5,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qs
 import feeds, context_feed, options_flow, engine, nse_mcp, private_bots, openalgo_quotes
+import derivatives
 from research import now, ROOT, TD, executable, SYMS, request
 
 LOCK=threading.RLock()
 STATE={'health':{},'ticks':{},'generated':None}
+ASSETS = ("style.css", "trading.css", "streaming.css", "derivatives.css", "payoff.css",
+          "quant.js", "trading.js", "streaming.js", "volatility.js", "payoff.js", "derivatives.js", "app.js")
 def put(**kwargs):
     with LOCK: STATE.update(kwargs)
 
@@ -66,7 +69,14 @@ def mon_status():
     return {k:s.get(k) for k in ('mode','state','subscribed','ticks','library')}
 
 def option_data():
-    return {s:options_flow.snapshot(s) for s in ('NIFTY','BANKNIFTY')}
+    flows = {s:options_flow.snapshot(s) for s in derivatives.SYMBOLS}
+    for flow in flows.values():
+        if flow.get("ok"):
+            try:
+                flow["analytics"] = derivatives.from_flow(flow)
+            except ValueError as exc:
+                flow["analytics_error"] = str(exc)
+    return flows
 
 def ticker(observer=None):
     def receive(values):
@@ -81,6 +91,7 @@ def ticker(observer=None):
 def run_jobs(a):
     source=a.source
     demo=source=='demo'
+    put(derivativeExamples=derivatives.examples())
     put(source=source,cost=a.cost,channels=a.notify,kiteInstalled=bool(shutil.which(executable()) or Path(executable()).is_file()))
     def scanner():
         result=publish('scanner',lambda:engine.scan(source,a.cost,a.notify))
@@ -138,14 +149,15 @@ def page(snapshot=False):
     doc=(ROOT/'index.html').read_text(encoding='utf8')
     if snapshot:
         import paper_seed, market_pipe
-        put(paperExample=paper_seed.example(),streamExample=market_pipe.example())
-        doc=doc.replace('<script src="/streaming.js"></script>','<script>'+(ROOT/'streaming.js').read_text(encoding='utf8')+'</script>')
-        doc=doc.replace('<link rel="stylesheet" href="/streaming.css">','<style>'+(ROOT/'streaming.css').read_text(encoding='utf8')+'</style>')
-        doc=doc.replace('<script src="/trading.js"></script>','<script>'+(ROOT/'trading.js').read_text(encoding='utf8')+'</script>')
-        doc=doc.replace('<link rel="stylesheet" href="/trading.css">','<style>'+(ROOT/'trading.css').read_text(encoding='utf8')+'</style>')
-        doc=doc.replace('<script src="/quant.js"></script>','<script>'+(ROOT/'quant.js').read_text(encoding='utf8')+'</script>')
-        doc=doc.replace('<link rel="stylesheet" href="/style.css">','<style>'+(ROOT/'style.css').read_text(encoding='utf8')+'</style>')
-        doc=doc.replace('<script src="/app.js"></script>','<script>window.SNAPSHOT='+payload().replace('<',r'\u003c')+';</script><script>'+(ROOT/'app.js').read_text(encoding='utf8')+'</script>')
+        put(paperExample=paper_seed.example(),streamExample=market_pipe.example(),
+            derivativeExamples=derivatives.examples())
+        for asset in ASSETS:
+            code=(ROOT/asset).read_text(encoding='utf8')
+            if asset.endswith('.css'):
+                doc=doc.replace(f'<link rel="stylesheet" href="/{asset}">','<style>'+code+'</style>')
+            else:
+                seed='<script>window.SNAPSHOT='+payload().replace('<',r'\u003c')+';</script>' if asset=='app.js' else ''
+                doc=doc.replace(f'<script src="/{asset}"></script>',seed+'<script>'+code+'</script>')
     return doc
 
 class Handler(BaseHTTPRequestHandler):
@@ -188,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception: return self.send_error(503)
         elif self.path=='/api/health':
             with LOCK: body,kind=json.dumps(STATE['health']),'application/json'
-        elif self.path in ('/style.css','/app.js','/quant.js','/trading.js','/trading.css','/streaming.js','/streaming.css'):
+        elif self.path.startswith('/') and self.path[1:] in ASSETS:
             body=(ROOT/self.path[1:]).read_text(encoding='utf8')
             kind='text/css' if self.path.endswith('css') else 'text/javascript'
         else: return self.send_error(404)

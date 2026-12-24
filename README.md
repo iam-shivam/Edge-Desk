@@ -2,6 +2,12 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Derivatives lab · options and volatility
+
+Start **PaperDesk.cmd** and open [Derivatives lab](http://127.0.0.1:8787/#derivatives). Explore a fictional NIFTY or BANKNIFTY chain, select a premium to inspect five Greeks, click through an IV surface and build a strategy with up to six legs. Compare rolling volatility, EWMA and GARCH forecasts for the six stocks in Quant lab. No Docker, Redis or broker session is needed for the demo.
+
+Use [the sample CSV](chain.example.csv) to try multi-expiry imports. The Monetry adapter provides a single expiry when connected. The calculator and import require the local FastAPI server. **Sample.html** supports interactive exploration offline. See [setup, API, assumptions and limitations](DERIVATIVES.md).
+
 ## Live stream · WebSockets and reconciliation
 
 Start **PaperDesk.cmd** and open [Live stream](http://127.0.0.1:8787/#stream). The six-stock demo needs neither a broker session nor a Redis server. The tab shows quote freshness, reconnects, paper decisions and ledger replay. Compare a normalized cash and positions CSV locally. Paper execution stays independent of the streaming tape.

@@ -19,6 +19,7 @@ from starlette.concurrency import run_in_threadpool
 import uvicorn
 
 import terminal
+import derivatives
 import statement_check
 from live_stream import LiveStream
 from paper_seed import paise
@@ -27,7 +28,8 @@ from research import ROOT, SYMS, IST
 
 log = logging.getLogger("uvicorn.error")
 API = "/api/v1/paper"
-ASSETS = {"style.css", "trading.css", "app.js", "quant.js", "trading.js", "streaming.js", "streaming.css"}
+DERIV = "/api/v1/derivatives"
+ASSETS = set(terminal.ASSETS)
 Key = Annotated[str, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9_-]{1,96}$")]
 Units = Annotated[int, Field(ge=1, le=1_000_000)]
 Price = Annotated[int, Field(ge=1, le=100_000_000)]
@@ -73,6 +75,26 @@ class Preview(Command):
 
 class Statement(Command):
     csv_text: Annotated[str, Field(min_length=1, max_length=16384)]
+
+
+class Assumptions(Command):
+    spot: float
+    rate: float
+    dividend: float
+
+
+class OptionPrice(Assumptions):
+    kind: Literal["CE", "PE"]
+    strike: float
+    days: float
+    iv: float | None = None
+    premium: float | None = None
+
+
+class OptionChain(Assumptions):
+    symbol: Literal["NIFTY", "BANKNIFTY"]
+    as_of: Annotated[str, Field(max_length=19)]
+    csv_text: Annotated[str, Field(min_length=1, max_length=65536)]
 
 
 def local_host(host):
@@ -149,7 +171,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None):
                 worker.join(timeout=6)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.1", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.2", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.stream = stream
 
@@ -165,11 +187,13 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None):
                 return JSONResponse({"detail":"Origin denied."}, status_code=403)
             length = request.headers.get("content-length", "")
             limit = 32768 if request.url.path == API+"/statement" else 4096
+            if request.url.path == DERIV+"/chain":
+                limit = 98304
             if not length.isdecimal() or len(length)>5 or int(length) > limit:
                 return JSONResponse({"detail":"Use a small JSON request."}, status_code=413)
             if request.headers.get("content-type","").split(";")[0].lower() != "application/json":
                 return JSONResponse({"detail":"Expected application/json."}, status_code=415)
-            if request.url.path.startswith(API) and not secrets.compare_digest(
+            if request.url.path.startswith((API, DERIV)) and not secrets.compare_digest(
                     request.headers.get("x-edge-csrf","").encode(), token.encode()):
                 return JSONResponse({"detail":"Refresh the paper desk before submitting."}, status_code=403)
         response = await call_next(request)
@@ -203,6 +227,22 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None):
     @app.get(API+"/reconcile")
     def reconcile():
         return store.reconcile()
+
+    @app.post(DERIV+"/price")
+    def option_price(body: OptionPrice):
+        """Price from annual IV in percent, or infer IV from a rupee premium."""
+        try:
+            return derivatives.price(**body.model_dump())
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.post(DERIV+"/chain")
+    def option_chain(body: OptionChain):
+        """Calculate a single IST chain snapshot without storing uploaded rows."""
+        try:
+            return derivatives.from_csv(**body.model_dump())
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.post(API+"/statement")
     def compare_statement(body: Statement):

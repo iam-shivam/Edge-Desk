@@ -45,3 +45,11 @@ migrations/versions/**
 !streaming.js
 !streaming.css
 !statement_check.py
+!derivatives.py
+!option_math.py
+!vol_models.py
+!volatility.js
+!derivatives.js
+!derivatives.css
+!payoff.js
+!payoff.css

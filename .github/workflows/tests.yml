@@ -34,6 +34,10 @@ jobs:
           node --check quant.js
           node --check trading.js
           node --check streaming.js
+          node --check derivatives.js
+          node --check volatility.js
+          node --check payoff.js
+          node test_payoff.cjs
       - name: Run standard library tests with mocked feeds
         env:
           PYTHONUTF8: "1"
@@ -75,7 +79,7 @@ jobs:
         env:
           EDGE_REQUIRE_API: "1"
           EDGE_TEST_REDIS_URL: redis://127.0.0.1:6379/0
-        run: python -B -m unittest -v test_oms_core test_paper_api test_stream_bus test_statement_check test_live_stream
+        run: python -B -m unittest -v test_oms_core test_paper_api test_stream_bus test_statement_check test_live_stream test_derivatives_api
       - name: Check PostgreSQL row locking and migration
         env:
           EDGE_TEST_PG: "1"

@@ -1,0 +1,71 @@
+#derivatives-lab>.q-switch {margin:0 0 16px;gap:7px}
+#derivatives-lab .q-switch button {padding:8px 13px}
+#derivatives-lab .row .q-switch {margin:0;gap:4px}
+.dx-bar,.dx-meta,.dx-price,.dx-scale {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dx-bar {justify-content:space-between;margin:0 0 16px;padding:13px 16px;border-radius:12px;border:1px solid var(--border);background:#101a28}
+.dx-bar .actions {align-items:end}
+.dx-meta {font-size:13px;color:#afc0d3}
+.dx-meta strong {color:#fff;font-size:16px}
+.dx-select {display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mute);min-width:0}
+.dx-select select,.dx-select input {font-size:14px;color:#edf5ff;max-width:100%;min-width:0;padding:7px 10px}
+.dx-curve {display:block;width:100%;margin:8px auto 0;max-height:243px;overflow:visible}
+.dx-curve text {font:13px system-ui;fill:#b2c4d9}
+.dx-price {margin:14px 0;color:var(--mute);font-size:13px}
+.dx-price strong,.dx-price b {font-weight:600;color:#edf5ff;font-size:24px}
+.dx-price b {color:var(--a);margin-left:14px}
+.dx-greeks {display:grid;grid-template-columns:repeat(auto-fit,minmax(103px,1fr));gap:12px 4px;border-top:1px solid var(--border);padding-top:14px}
+.dx-greeks strong {font-size:17px;font-weight:600;display:block;overflow-wrap:anywhere}
+.dx-greeks small {font-size:11px}
+.dx-grid .scroll {max-height:510px}
+.dx-grid td,.dx-grid th {padding:6px 12px;text-align:right}
+.dx-grid td:nth-child(5),.dx-grid th:nth-child(5) {text-align:center;background:#1b283b}
+.dx-grid td:has(.dx-quote.active),.dx-grid tr:has(.dx-quote.active) {background:#142d33}
+.dx-grid .dx-quote {min-width:72px;padding:3px 7px;border-radius:5px}
+.dx-grid td:first-child .dx-quote:not(.active) {color:#9fceff}
+.dx-grid td:last-child .dx-quote:not(.active) {color:#efb8cd}
+.dx-surface {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px}
+.dx-slices {align-self:start}
+.dx-slices h3 {margin:7px 0;color:#c1d4e7}
+.dx-slices svg+h3 {border-top:1px solid var(--border);padding-top:20px;margin-top:15px}
+.dx-map {max-height:534px}
+.dx-map table {border-collapse:separate;border-spacing:3px}
+.dx-map td,.dx-map th {padding:0;text-align:center;background:#111b29;border:0}
+.dx-map th {padding:4px 6px;font-weight:500;font-size:12px}
+.dx-map th:first-child {position:sticky;left:0;z-index:1;text-align:right}
+.dx-map thead th {position:sticky;top:0;z-index:2}
+.dx-map thead th:first-child {z-index:3}
+.dx-map td {background:#0e1724;color:#798dae}
+.dx-map td button {display:block;width:100%;min-width:76px;border:0;border-radius:4px;font-size:12px;font-weight:600;padding:4px 8px}
+.dx-map td button:hover,.dx-map td button[aria-pressed="true"] {outline:2px solid #ffe4a0;outline-offset:-2px}
+.dx-map .dx-c0 {background:#233260;color:#f0f3ff}
+.dx-map .dx-c1 {background:#274980;color:#f0f3ff}
+.dx-map .dx-c2 {background:#255f90;color:white}
+.dx-map .dx-c3 {background:#187489;color:white}
+.dx-map .dx-c4 {background:#3a9c9b;color:#081523}
+.dx-map .dx-c5 {background:#69c7ae;color:#081523}
+.dx-map .dx-c6 {background:#9ddbae;color:#081523}
+.dx-map .dx-c7 {background:#dbdfa3;color:#081523}
+.dx-map .dx-c8 {background:#ffcf84;color:#081523}
+.dx-legend {margin:14px 0}
+.dx-scale span {width:124px;height:8px;border-radius:4px;background:linear-gradient(90deg,#233260,#255f90,#3a9c9b,#9ddbae,#ffcf84)}
+.dx-form {display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));align-items:end;gap:12px;margin:18px 0}
+#dx-import .dx-form {grid-template-columns:repeat(auto-fit,minmax(194px,1fr))}
+#dx-import input[type=file] {max-width:100%}
+#dx-import [role=status],#dx-whatif [role=status] {margin-top:10px;color:#f0c477;overflow-wrap:anywhere}
+#dx-whatif .dx-greeks {color:#e7eef7}
+@media(max-width:960px){.dx-surface {grid-template-columns:1fr}.dx-map {max-height:390px}}
+@media(max-width:600px){
+ #derivatives-lab>.q-switch {display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ #derivatives-lab>.q-switch button {font-size:13px;padding:7px 3px}
+ .dx-bar {padding:10px 12px}
+ .dx-bar .actions {gap:9px}
+ .dx-bar .dx-select {flex:auto}
+ .dx-price {gap:6px}
+ .dx-price strong,.dx-price b {font-size:20px}
+ .dx-curve text {font-size:16px}
+ .dx-greeks {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dx-meta {gap:6px}
+ .dx-map td button {min-width:62px}
+ .dx-grid td,.dx-grid th {padding:6px}
+ .dx-grid td:nth-child(5),.dx-grid th:nth-child(5) {position:sticky;left:0}
+}

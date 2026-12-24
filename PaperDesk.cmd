@@ -21,6 +21,7 @@ if errorlevel 1 goto error
 copy /y requirements.txt ".venv\paper-requirements.txt" >nul
 :launch
 echo Starting the local simulator. No real orders.
+echo Derivatives lab: http://127.0.0.1:8787/#derivatives
 echo Live stream tab: http://127.0.0.1:8787/#stream
 echo Open http://127.0.0.1:8787/ when startup completes. Press Ctrl+C to stop.
 "%PAPER_PY%" -B paper_api.py --source demo

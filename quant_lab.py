@@ -5,6 +5,7 @@ from math import isfinite
 import pairs_lab
 import portfolio_lab
 import risk_paths
+import vol_models
 
 HORIZONS = (21, 63, 126)
 
@@ -66,6 +67,15 @@ def build(series, cost, symbols):
             result["pairStudy"] = pairs_lab.analyze(dates, prices, cost)
         except (ValueError, ArithmeticError) as exc:
             errors.append("Pairs study unavailable · " + str(exc))
+    if ready("Volatility research", vol_models.CLOSES):
+        studies = result["vol_models"] = {}
+        for symbol in symbols:
+            try:
+                studies[symbol] = vol_models.study(dates, prices[symbol])
+            except (ValueError, ArithmeticError) as exc:
+                studies[symbol] = {"error": str(exc)}
+            if "error" in studies[symbol]:
+                errors.append(f"Volatility research · {symbol} · {studies[symbol]['error']}")
     if not ready("Portfolio research", portfolio_lab.REQUIRED):
         return result
     portfolio = portfolio_lab.optimize(dates, prices, cost)

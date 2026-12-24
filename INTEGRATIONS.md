@@ -41,7 +41,7 @@ The review covered repository metadata and upstream documentation. Only the opti
 | Portfolio optimization | [Quant lab](QUANT_LAB.md) compares equal weights, inverse volatility and constrained minimum variance on a common 126-session evaluation. | Long-only fractional holdings. Entry weights may drift. |
 | Monte Carlo risk | Joint five-session return blocks, percentile bands, tail loss and maximum drawdown across 1,500 paths. | Calibration excludes the evaluation period. Scenarios rebalance daily before fees. |
 | Pairs and statistical arbitrage | Frozen log-price regressions, simulated residual tests corrected for all pairs, spread and trade replays with next-close fills. | Diagnostic long/short results omit borrow availability, financing and margin. No paired orders. |
-| Derivatives | Monetry near-ATM chain, IV and OI observations when authenticated. | A historical options test needs timestamped chains and contract histories. Today's chain cannot reconstruct expired contracts. |
+| Derivatives | Monetry nearest-expiry smile from available premiums, a multi-expiry CSV surface, Greeks and editable same-expiry payoffs. See [Derivatives lab](DERIVATIVES.md). | A historical options test needs timestamped chains and contract histories. Today's chain cannot reconstruct expired contracts. |
 | Machine learning | No new models trained. | [NSE MCP terms](https://www.nseindia.in/nse-mcp) do not grant AI training or commercial rights. |
 
 ### Single-stock comparison conventions
