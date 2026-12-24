@@ -24,6 +24,7 @@ services:
   api:
     build: .
     environment:
+      EDGE_EOD_AUDIT: "${EDGE_EOD_AUDIT:-0}"
       EDGE_PG_HOST: db
       EDGE_PG_PORT: "5432"
       EDGE_PG_DATABASE: edgedesk

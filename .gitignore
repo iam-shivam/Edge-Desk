@@ -18,6 +18,9 @@ Market.html
 Demo.html
 !index.html
 journal.csv
+experiment-*.json
+audit-*.json
+settled-*.csv
 *.sqlite*
 *.db
 *.db-*

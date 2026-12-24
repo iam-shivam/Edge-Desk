@@ -2,6 +2,10 @@
 
 **Paper only.** This account has fictional capital, long-only holdings, a separate order book and a double-entry ledger. No endpoint sends an order to a broker. The earlier **Paper trades** tab still shows the scanner's separate, rule-based forward tests.
 
+## Experiments and post-trade accounting
+
+Launch the same service for [walk-forward research](STUDIES.md) and [settlement and reconciliation](SETTLEMENT.md). Experiment workers store their checkpoints in SQL. The separate delivery book reads paper executions and records simulated settlement batches, actions and reconciliations. It leaves the underlying trading account unchanged. New migrations apply automatically on startup. Keep a backup before upgrading.
+
 ## Historical simulation
 
 Use [Market replay](REPLAY.md) to run a historical session with separate simulated cash, orders and fills. Replay does not modify your Paper Desk positions or ledger. Back up any existing database before the first startup, which adds the optional replay archive table.

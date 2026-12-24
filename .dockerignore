@@ -67,3 +67,13 @@ migrations/versions/**
 !replay_chart.css
 !replay.js
 !replay.css
+!walkforward.py
+!experiment_store.py
+!experiment_api.py
+!posttrade.py
+!posttrade_store.py
+!posttrade_api.py
+!study_audit.py
+!operations.css
+!studies.js
+!settlement.js

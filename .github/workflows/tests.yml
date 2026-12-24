@@ -40,6 +40,8 @@ jobs:
           node --check risk.js
           node --check replay.js
           node --check replay_chart.js
+          node --check studies.js
+          node --check settlement.js
           node test_replay_chart.cjs
           node test_payoff.cjs
       - name: Run standard library tests with mocked feeds
@@ -83,7 +85,7 @@ jobs:
         env:
           EDGE_REQUIRE_API: "1"
           EDGE_TEST_REDIS_URL: redis://127.0.0.1:6379/0
-        run: python -B -m unittest -v test_oms_core test_paper_api test_stream_bus test_statement_check test_live_stream test_derivatives_api test_risk_api test_risk_store test_risk_engine test_replay_api test_replay_store
+        run: python -B -m unittest -v test_oms_core test_paper_api test_stream_bus test_statement_check test_live_stream test_derivatives_api test_risk_api test_risk_store test_risk_engine test_replay_api test_replay_store test_walkforward test_experiment_jobs test_posttrade test_posttrade_api test_study_audit
       - name: Recover a deliberately interrupted portfolio worker
         run: python -B check_recovery.py --count 12
       - name: Check PostgreSQL row locking and migration
@@ -93,7 +95,7 @@ jobs:
           EDGE_PG_USER: postgres
           EDGE_PG_PASSWORD: ${{ github.run_id }}-test-${{ github.run_attempt }}
           EDGE_PG_DATABASE: paper_tests
-        run: python -B -m unittest -v test_paper_api test_risk_store.RiskStoreTests test_replay_store
+        run: python -B -m unittest -v test_paper_api test_risk_store.RiskStoreTests test_replay_store test_experiment_jobs.ExperimentStoreTests test_posttrade_api.PostTradeStoreTests
       - name: Verify container startup with a dedicated application role
         run: |
           export EDGE_PG_ADMIN_PASSWORD=$(openssl rand -hex 24)
@@ -106,5 +108,7 @@ jobs:
           curl -fsS http://127.0.0.1:8787/api/v1/health
           curl -fsS http://127.0.0.1:8787/api/v1/risk | python -c "import json, sys; assert json.load(sys.stdin)['worker']"
           curl -fsS http://127.0.0.1:8787/api/v1/replay | python -c "import json, sys; assert json.load(sys.stdin)['demo']['INFY']"
+          curl -fsS http://127.0.0.1:8787/api/v1/experiments | python -c "import json, sys; assert json.load(sys.stdin)['worker']"
+          curl -fsS http://127.0.0.1:8787/api/v1/posttrade | python -c "import json, sys; assert json.load(sys.stdin)['audit']['ok']"
           curl -fsS http://127.0.0.1:8787/api/v1/paper/reconcile | python -c "import json, sys; assert json.load(sys.stdin)['ok']"
           python -c "import json, urllib.request; r=json.load(urllib.request.urlopen('http://127.0.0.1:8787/api/v1/stream')); assert r['bus']['connected'] and r['bus']['processed']>0"

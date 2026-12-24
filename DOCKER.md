@@ -1,5 +1,7 @@
 # Optional Docker setup
 
+The [backtesting worker](STUDIES.md) and [settlement book](SETTLEMENT.md) run inside the application process. No extra container is required. Set `EDGE_EOD_AUDIT=1` before starting Compose to enable optional end-of-day snapshots. Settlement batches still require manual confirmation.
+
 The default stack uses memory for WebSocket events. See [the Redis overlay](STREAMING.md#optional-compose-overlay) to add a private Redis Streams service. You can also run the full dashboard without Docker using **PaperDesk.cmd**.
 
 Use **PaperDesk.cmd** on Windows for a local Python session. Docker is optional. Choose this setup to demonstrate the dashboard and an isolated PostgreSQL 16 paper account together. You can leave the machine's own PostgreSQL services running.

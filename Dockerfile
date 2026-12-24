@@ -21,6 +21,8 @@ COPY index.html app.js style.css quant.js trading.js trading.css ./
 COPY derivatives.py option_math.py vol_models.py volatility.js derivatives.js derivatives.css payoff.js payoff.css ./
 COPY risk_api.py risk_engine.py risk_store.py risk_examples.py risk.js risk.css ./
 COPY market_replay.py replay_engine.py replay_data.py replay_api.py replay_chart.js replay_chart.css replay.js replay.css ./
+COPY walkforward.py experiment_store.py experiment_api.py study_audit.py ./
+COPY posttrade.py posttrade_store.py posttrade_api.py operations.css studies.js settlement.js ./
 
 USER 10001:10001
 EXPOSE 8787

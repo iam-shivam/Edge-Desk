@@ -22,6 +22,11 @@ import terminal
 import derivatives
 import risk_api
 import replay_api
+import experiment_api
+import posttrade_api
+import study_audit
+from experiment_store import ExperimentStore, ExperimentWorker
+from posttrade_store import PostTradeStore
 import risk_engine
 from risk_store import RiskStore, RiskWorker
 import statement_check
@@ -139,7 +144,8 @@ def monitor(store, stop):
         stop.wait(5)
 
 
-def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk_worker=True):
+def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk_worker=True,
+               run_experiment_worker=True):
     """Use one worker and one account namespace per source. Never send orders."""
     if source not in ("demo", "public", "monetry", "kite"):
         raise ValueError("Invalid research source")
@@ -153,16 +159,24 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     risks = RiskStore(store.engine, source)
     risk_worker = RiskWorker(risks, risk_engine.calculate)
     replays = replay_api.ReplayLibrary(store.engine, source)
+    studies = ExperimentStore(store.engine, source)
+    study_worker = ExperimentWorker(studies)
+    settlement = PostTradeStore(store.engine, source)
 
     @asynccontextmanager
     async def lifespan(app):
         await run_in_threadpool(store.start)
         await run_in_threadpool(risks.start)
         await run_in_threadpool(replays.start)
+        await run_in_threadpool(studies.start)
+        await run_in_threadpool(settlement.start)
         worker = None
         try:
             if run_risk_worker:
                 risk_worker.start()
+            if run_experiment_worker:
+                study_worker.start()
+            settlement.start_eod(store)
             stream.start(enable_feeds=run_dashboard)
             if run_dashboard:
                 args = terminal.parse(["--source", source])
@@ -179,6 +193,9 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             yield
         finally:
             stop.set()
+            await run_in_threadpool(settlement.stop_eod)
+            if run_experiment_worker:
+                await run_in_threadpool(study_worker.stop)
             if run_risk_worker:
                 await run_in_threadpool(risk_worker.close)
             await run_in_threadpool(stream.close)
@@ -186,7 +203,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 worker.join(timeout=6)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.4", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.5", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.stream = stream
     app.state.risks = risks
@@ -194,6 +211,25 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     app.include_router(risk_api.router(store, risks, risk_worker, token))
     app.state.replay = replays
     app.include_router(replay_api.router(replays, token))
+    app.state.experiments = studies
+    app.state.experiment_worker = study_worker
+    app.state.posttrade = settlement
+    app.include_router(experiment_api.router(studies, study_worker, replays, token))
+    app.include_router(posttrade_api.router(settlement, store, token))
+
+    @app.get(experiment_api.BASE + "/{run_id}/audit")
+    def audit_experiment(run_id: int):
+        if not 0 < run_id <= 2_147_483_647:
+            raise HTTPException(404, "Experiment unavailable.")
+        try:
+            run = studies.detail(run_id)
+        except LookupError as exc:
+            raise HTTPException(404, "Experiment unavailable.") from exc
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if run["status"] != "completed":
+            raise HTTPException(409, "Wait for the experiment to finish.")
+        return study_audit.reconcile(run["report"], run["config"])
 
     @app.middleware("http")
     async def local_only(request, call_next):
@@ -213,11 +249,14 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 limit = 98304
             if request.url.path.startswith(replay_api.BASE + "/"):
                 limit = 49152 if request.url.path.endswith("/open") else 24576
+            if request.url.path.startswith(posttrade_api.BASE + "/"):
+                limit = 32768 if request.url.path.endswith("/statement") else 16384
             if not length.isdecimal() or len(length)>5 or int(length) > limit:
                 return JSONResponse({"detail":"Use a small JSON request."}, status_code=413)
             if request.headers.get("content-type","").split(";")[0].lower() != "application/json":
                 return JSONResponse({"detail":"Expected application/json."}, status_code=415)
-            if request.url.path.startswith((API, DERIV, risk_api.BASE, replay_api.BASE)) and not secrets.compare_digest(
+            if request.url.path.startswith((API, DERIV, risk_api.BASE, replay_api.BASE,
+                                            experiment_api.BASE, posttrade_api.BASE)) and not secrets.compare_digest(
                     request.headers.get("x-edge-csrf","").encode(), token.encode()):
                 return JSONResponse({"detail":"Refresh the paper desk before submitting."}, status_code=403)
         response = await call_next(request)

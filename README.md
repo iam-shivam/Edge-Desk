@@ -2,6 +2,19 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Walk-forward research and post-trade operations
+
+Run **PaperDesk.cmd** on Windows. The local FastAPI dashboard uses Python and SQLite by default. Docker, Redis and PostgreSQL are optional. Back up an existing database with the service stopped before upgrading. The first startup adds the experiment tables and simulated settlement history.
+
+| Dashboard | What to try |
+| --- | --- |
+| [Backtesting lab](http://127.0.0.1:8787/#backtest) | Train on 10 common sessions, test the next five and repeat across three fictional stocks. |
+| [Experiments](http://127.0.0.1:8787/#experiments) | Inspect each held-out window, audit fill cash flows, rerun frozen inputs and compare fingerprints. |
+| [Settlement](http://127.0.0.1:8787/#settlement) | Review a filled Paper Desk order, preview a working date and confirm delivery in a separate simulated book. |
+| [Financial audit](http://127.0.0.1:8787/#audit) | Reconcile a local statement, explain differences, record a snapshot and export history. |
+
+Read the [experiment guide](STUDIES.md) and [settlement guide](SETTLEMENT.md) for methods, local APIs, optional daily audits and limits. **Sample.html** contains read-only fictional examples. The two books stay separate. An experiment can never create a paper order, a settlement obligation or a broker trade.
+
 ## Market replay · historical sessions and execution stress
 
 Start **PaperDesk.cmd** and open [Market replay](http://127.0.0.1:8787/#replay). Use the fictional sessions, a private [five-minute CSV](replay.example.csv), or available historical sessions from the public, Kite or Monetry scanner. Step through candles, queue simulated orders, compare strategies and test price gaps, illiquidity and delayed fills. Save and reopen an isolated run without altering your Paper Desk account.

@@ -21,6 +21,10 @@ if errorlevel 1 goto error
 copy /y requirements.txt ".venv\paper-requirements.txt" >nul
 :launch
 echo Starting the local simulator. No real orders.
+echo Backtesting: http://127.0.0.1:8787/#backtest
+echo Experiment tracker: http://127.0.0.1:8787/#experiments
+echo Settlement: http://127.0.0.1:8787/#settlement
+echo Financial audit: http://127.0.0.1:8787/#audit
 echo Market replay: http://127.0.0.1:8787/#replay
 echo Portfolio risk: http://127.0.0.1:8787/#risk
 echo Derivatives lab: http://127.0.0.1:8787/#derivatives
