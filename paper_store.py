@@ -142,34 +142,38 @@ class PaperStore:
         return self._result(row, self.clock().isoformat())
 
     def submit(self, key, cmd):
-        """Serialize decisions on one account. Store declines as well as fills."""
         with transaction(self.engine) as db:
-            row = self._row(db, True)
-            at = self.clock().isoformat()
-            seen = db.execute(select(self.events).where(
-                self.events.c.account == self.source, self.events.c.intent == key)).mappings().first()
-            if seen:
-                if seen["command"] != cmd:
-                    raise Conflict("Idempotency key already used for a different request.")
-                return dict(self._result(row, at), receipt=seen["receipt"],
-                            accepted=seen["accepted"], replayed=True)
-            state = deepcopy(row["snapshot"])
-            offset = len(state["journal"])
-            revision = row["revision"] + 1
-            try:
-                receipt = execute(state, cmd, at, self.scanner)
-            except ValueError as exc:
-                accepted = False
-                state = row["snapshot"]
-                receipt = dict(action=cmd["action"], message=str(exc))
-            else:
-                accepted = True
-                if not oms_core.view(state)["integrity"]["ok"]:
-                    raise RuntimeError("Unbalanced transaction")
+            return self.submit_in(db, key, cmd)
+
+    def submit_in(self, db, key, cmd, *, preview=False):
+        """Use the caller's account transaction. A preview validates without posting."""
+        row = self._row(db, True)
+        at = self.clock().isoformat()
+        seen = db.execute(select(self.events).where(
+            self.events.c.account == self.source, self.events.c.intent == key)).mappings().first()
+        if seen:
+            if seen["command"] != cmd:
+                raise Conflict("Idempotency key already used for a different request.")
+            return dict(self._result(row, at), receipt=seen["receipt"],
+                        accepted=seen["accepted"], replayed=True)
+        state = deepcopy(row["snapshot"])
+        offset = len(state["journal"])
+        revision = row["revision"] + 1
+        try:
+            receipt = execute(state, cmd, at, self.scanner)
+        except ValueError as exc:
+            accepted = False
+            state = row["snapshot"]
+            receipt = dict(action=cmd["action"], message=str(exc))
+        else:
+            accepted = True
+            if not oms_core.view(state)["integrity"]["ok"]:
+                raise RuntimeError("Unbalanced transaction")
+        latest = dict(updated=at, revision=revision, snapshot=state)
+        if not preview:
             self._record(db, revision, key, at, cmd, receipt, accepted, state["journal"][offset:])
-            latest = dict(updated=at, revision=revision, snapshot=state)
             db.execute(self.accounts.update().where(self.accounts.c.account == self.source).values(**latest))
-            return dict(self._result(latest, at), receipt=receipt, accepted=accepted, replayed=False)
+        return dict(self._result(latest, at), receipt=receipt, accepted=accepted, replayed=False)
 
     def stream_updates(self, after=None, limit=128):
         """Read committed decisions in revision order, without intents or command bodies."""

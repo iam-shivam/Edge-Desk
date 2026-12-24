@@ -6,9 +6,11 @@ const riskDesk=(()=>{
  const ui={overview:null,example:0,item:null,pane:'Report',draft:null,dead:false,
     error:'',message:'',busy:false,pending:null,ticket:0,polling:false}
  const enabled=()=>!window.SNAPSHOT&&document.body.dataset.paperDesk==='true'
+ const canWrite=()=>enabled()&&accessDesk.can('risk')
+ const writes=new Set(['new','paper','strategy','replay','edit','update','retry','add','remove'])
  const active=()=>tab===17&&$('risk-desk')
  const selected=()=>ui.item||D.riskExamples?.[ui.example]
- const button=(label,action,value='',on=false)=>`<button type="button" data-rx="${action}" data-value="${esc(value)}" class="${on?'active':''}">${label}</button>`
+ const button=(label,action,value='',on=false)=>writes.has(action)&&!canWrite()?'':`<button type="button" data-rx="${action}" data-value="${esc(value)}" class="${on?'active':''}">${label}</button>`
  const badge=(s,label=s)=>`<span class="rx-state ${s==='done'?'good':s==='dead'?'bad':''}">${esc(label)}</span>`
  const pnl=v=>Number.isFinite(v)?`<span class="${v<0?'down':v>0?'up':''}">${v<0?'−':v>0?'+':''}${money(Math.abs(v))}</span>`:'—'
  const sign=v=>v>0?'+'+n(v,3):n(v,3)
@@ -216,10 +218,16 @@ const riskDesk=(()=>{
    ui.pending=null
    renderBody()
  }
+ function openEditor(){
+   if(!canWrite()||ui.busy)return false
+   const target=$('nav').querySelector('[data-tab="17"]')
+   if(!target)return false
+   target.click()
+   return !!active()
+ }
  function strategy(data){
-   if(!enabled()||ui.busy)return
+   if(!openEditor())return
    ui.draft=null
-   $('nav').querySelector('[data-tab="17"]').click()
    draft({...data,shock:{spot_pct:-3,iv_pp:5,days:1}})
  }
  function revision(){
@@ -252,7 +260,7 @@ const riskDesk=(()=>{
    return b
  }
  async function send(retryId){
-   if(ui.busy)return
+   if(ui.busy||!canWrite())return
    sync()
    const data=retryId?{job_id:retryId}:bodyFor(ui.draft)
    const text=JSON.stringify(data)
@@ -275,7 +283,7 @@ const riskDesk=(()=>{
    }
  }
  async function action(key,value){
-   if(ui.busy)return
+   if(ui.busy||(writes.has(key)&&!canWrite()))return
    ++ui.ticket
    ui.error=ui.message=''
    if(key==='pane'){ui.pane=value;ui.dead=false;if(value==='Jobs')ui.overview=await getOverview()}
@@ -286,7 +294,7 @@ const riskDesk=(()=>{
    if(key==='retry')return send(+value)
    if(key==='strategy'){
      dx.view='Strategy payoff'
-     $('nav').querySelector('[data-tab="16"]').click();return
+     $('nav').querySelector('[data-tab="16"]')?.click();return
    }
    if(key==='paper'||key==='update')return paper(key==='update')
    if(key==='new'){
@@ -311,7 +319,7 @@ const riskDesk=(()=>{
    if(!b)return
    e.preventDefault();e.stopPropagation()
    if(b.hasAttribute('data-risk-paper')){
-     $('nav').querySelector('[data-tab="17"]').click()
+     if(!openEditor())return
      action('paper').catch(err=>notify(err.message));return
    }
    action(b.dataset.rx,b.dataset.value).catch(err=>notify(err.message))
@@ -333,5 +341,5 @@ const riskDesk=(()=>{
  })
  document.addEventListener('input',e=>{if(e.target.closest('#rx-editor'))sync()})
  document.addEventListener('submit',e=>{if(e.target.id==='rx-editor'){e.preventDefault();send().catch(err=>notify(err.message))}})
- return {view,refresh,strategy,enabled}
+ return {view,refresh,strategy,enabled,canWrite}
 })()

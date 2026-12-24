@@ -77,3 +77,10 @@ migrations/versions/**
 !operations.css
 !studies.js
 !settlement.js
+!access.js
+!access.css
+!identity_api.py
+!identity_store.py
+!approval_api.py
+!approval_store.py
+!team_access.py

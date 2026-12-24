@@ -2,6 +2,10 @@
 
 **Paper only.** This account has fictional capital, long-only holdings, a separate order book and a double-entry ledger. No endpoint sends an order to a broker. The earlier **Paper trades** tab still shows the scanner's separate, rule-based forward tests.
 
+## Team mode
+
+Run **TeamDesk.cmd** for [named accounts, role checks and financial approvals](ACCESS.md). The launcher provisions a dedicated team workspace, with SQLite by default. Personal mode remains available via **PaperDesk.cmd**. The direct limit and settlement write examples in the personal guides require an approval request in team mode.
+
 ## Experiments and post-trade accounting
 
 Launch the same service for [walk-forward research](STUDIES.md) and [settlement and reconciliation](SETTLEMENT.md). Experiment workers store their checkpoints in SQL. The separate delivery book reads paper executions and records simulated settlement batches, actions and reconciliations. It leaves the underlying trading account unchanged. New migrations apply automatically on startup. Keep a backup before upgrading.

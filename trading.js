@@ -80,7 +80,7 @@ function banner(d){
  if(a.summary.loss_locked)notices.push('Daily loss limit reached. New buys are locked until the next IST day. You can still reduce positions while trading is enabled.')
  return `<div class="row pd-bar"><div class="actions"><i>${badge}</i><span>${feed}</span>
   <small>${window.SNAPSHOT?'Saved example':storage} · revision ${n(d.revision)} · ${stamp(d.as_of)}</small></div>
-  ${window.SNAPSHOT?'':`<button type="button" data-pd-click="halt" class="${a.halted?'active':'pd-danger'}" id="pd-halt" title="Halting cancels every open paper order"${disable(locked())}>${a.halted?'Resume trading':'Halt &amp; cancel all'}</button>`}</div>
+  ${window.SNAPSHOT||!accessDesk.can(a.halted?'resume':'halt')?'':`<button type="button" data-pd-click="halt" class="${a.halted?'active':'pd-danger'}" id="pd-halt" title="Halting cancels every open paper order"${disable(locked())}>${a.halted?'Resume trading':'Halt &amp; cancel all'}</button>`}</div>
   ${notices.map(notice).join('')}${status()}`
 }
 function balances(a){
@@ -128,10 +128,10 @@ function risk(a){
  const meter=(label,name,amount,max)=>`<div class="pd-meter"><div class="row"><span>${label}</span><small><span id="pd-value-${name}">${inr(amount)}</span> / ${inr(max)}</small></div><progress aria-label="${label}" id="pd-progress-${name}" value="${Math.min(max,amount)}" max="${max}" class="${amount>=max?'pd-warn':''}"></progress></div>`
  const editor=ui.edit&&!window.SNAPSHOT
  const cap=a.limits
- const toolbar=window.SNAPSHOT?'':`<button id="pd-edit" type="button" data-pd-click="edit"${disable(locked())}>${editor?'Discard changes':'Edit limits'}</button>`
+ const toolbar=window.SNAPSHOT||!accessDesk.can('risk')?'':`<button id="pd-edit" type="button" data-pd-click="edit"${disable(locked())}>${editor?'Discard changes':'Edit limits'}</button>`
  const body=editor?`<form id="pd-limits" data-pd-form="limits"><div class="pd-fields">
   ${arr(limits).map(([key,label])=>`<label>${label} ₹${field('pd-'+key,key,ui.draft[key])}</label>`).join('')}</div>
-  <div class="row pd-submit"><small>All limits apply to this account.</small><button type="submit" id="pd-save" class="pd-primary"${disable(locked())}>Save limits</button></div></form>`:
+  <div class="row pd-submit"><small>${accessDesk.team()?'A second reviewer must approve this change.':'All limits apply to this account.'}</small><button type="submit" id="pd-save" class="pd-primary"${disable(locked())}>${accessDesk.team()?'Request limits':'Save limits'}</button></div></form>`:
   `<div class="pd-meters">${window.SNAPSHOT?`<div class="row"><span>Per order</span><small>${inr(cap.max_order)}</small></div>`:meter('Ticket estimate','order',estimate,cap.max_order)}
   ${meter('Largest stock','stock',exposure,cap.max_symbol)}${meter('Gross exposure','gross',gross,cap.max_gross)}${meter('Day loss','loss',day,cap.daily_loss)}</div>
   <small>Exposure includes open buy reservations. Day loss includes unrealized P&amp;L.</small>`
@@ -155,7 +155,7 @@ function orderBook(a){
  const rows=a.orders.map(o=>{
   const tint=o.status==='FILLED'?'up':active(o)?'amber':'muted'
   const state=`<span class="${tint}">${esc(o.status)}</span>${o.triggered?' · triggered':''}`
-  const cancel=!window.SNAPSHOT&&active(o)?`<button type="button" class="pd-danger" data-pd-click="cancel" data-pd-cancel="${o.id}" aria-label="Cancel order ${o.id}"${disable(locked())}>Cancel</button>`:''
+  const cancel=!window.SNAPSHOT&&accessDesk.can('trade')&&active(o)?`<button type="button" class="pd-danger" data-pd-click="cancel" data-pd-cancel="${o.id}" aria-label="Cancel order ${o.id}"${disable(locked())}>Cancel</button>`:''
   const link=`<button type="button" data-pd-click="journal" data-pd-id="${o.id}" title="View ledger entries for this order">#${o.id}</button>`
   return [link,esc(o.symbol),`<span class="${o.side==='BUY'?'up':'down'}">${esc(o.side)}</span> ${esc(o.kind)}`,
    state+(o.reason?`<br><small>${esc(o.reason)}</small>`:''),cancel,`${n(o.filled)} / ${n(o.qty)}`,
@@ -184,12 +184,13 @@ function view(){
  if(!d?.account)return window.SNAPSHOT||ui.missing||ui.stale?launch():notice('Loading the paper account…')
  const a=d.account
  initSymbols(a)
- const manual=!window.SNAPSHOT&&d.feed==='simulated'
- const review=!window.SNAPSHOT&&document.body.dataset.paperDesk&&a.positions.length?
+ const writable=!window.SNAPSHOT&&accessDesk.can('trade')
+ const manual=writable&&d.feed==='simulated'
+ const review=!window.SNAPSHOT&&accessDesk.can('risk')&&document.body.dataset.paperDesk&&a.positions.length?
   '<div class="actions"><button data-risk-paper>Review holdings in Portfolio risk →</button><button data-tab="21">Review settlement →</button></div><br>':''
- return `<div class="pd">${banner(d)}${balances(a)}${review}<div class="half">${window.SNAPSHOT?quotes(a):ticket(a)}${risk(a)}</div>
+ return `<div class="pd">${banner(d)}${balances(a)}${review}<div class="half">${writable?ticket(a):quotes(a)}${risk(a)}</div>
   ${manual?simulator(a):''}${orderBook(a)}${holdings(a)}${ledger(a)}
-  ${window.SNAPSHOT?'':quotes(a)}</div>`
+  ${writable?quotes(a):''}</div>`
 }
 function syncEstimate(a){
  const value=orderEstimate(a), cap=a.limits.max_order
@@ -307,6 +308,13 @@ function reportFailure(message){
 }
 async function send(action,body,retryKey){
  if(window.SNAPSHOT||ui.posting||ui.stale||!ui.data||(ui.retry&&!retryKey))return
+ if(action==='limits'&&accessDesk.team()){
+  ui.posting=true
+  try{await accessDesk.propose('limits',body,ui.data.revision);ui.edit=false}
+  catch(error){reportFailure(error.message)}
+  finally{ui.posting=false;show()}
+  return
+ }
  const key=retryKey||crypto.randomUUID()
  ui.posting=true
  ui.failure=ui.message=''

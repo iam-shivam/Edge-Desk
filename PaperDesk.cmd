@@ -20,6 +20,7 @@ if errorlevel 1 goto error
 if errorlevel 1 goto error
 copy /y requirements.txt ".venv\paper-requirements.txt" >nul
 :launch
+if /i "%~1"=="team" goto team
 echo Starting the local simulator. No real orders.
 echo Backtesting: http://127.0.0.1:8787/#backtest
 echo Experiment tracker: http://127.0.0.1:8787/#experiments
@@ -31,6 +32,12 @@ echo Derivatives lab: http://127.0.0.1:8787/#derivatives
 echo Live stream tab: http://127.0.0.1:8787/#stream
 echo Open http://127.0.0.1:8787/ when startup completes. Press Ctrl+C to stop.
 "%PAPER_PY%" -B paper_api.py --source demo
+if errorlevel 1 goto error
+exit /b 0
+:team
+echo Starting Team Desk. Sign in at http://127.0.0.1:8787/#access
+echo The first launch prompts for a new administrator in this terminal.
+"%PAPER_PY%" -B paper_api.py --source demo --team --setup
 if errorlevel 1 goto error
 exit /b 0
 :error

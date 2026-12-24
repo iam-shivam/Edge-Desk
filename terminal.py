@@ -14,7 +14,7 @@ STATE={'health':{},'ticks':{},'generated':None}
 ASSETS = ("style.css", "trading.css", "streaming.css", "derivatives.css", "payoff.css",
           "quant.js", "trading.js", "streaming.js", "volatility.js", "payoff.js", "derivatives.js",
           "risk.css", "risk.js", "replay_chart.css", "replay_chart.js", "replay.css", "replay.js",
-          "operations.css", "studies.js", "settlement.js", "app.js")
+          "operations.css", "studies.js", "settlement.js", "access.css", "access.js", "app.js")
 def put(**kwargs):
     with LOCK: STATE.update(kwargs)
 
@@ -97,7 +97,8 @@ def run_jobs(a):
     put(derivativeExamples=derivatives.examples(),riskExamples=risk_examples.examples())
     put(source=source,cost=a.cost,channels=a.notify,kiteInstalled=bool(shutil.which(executable()) or Path(executable()).is_file()))
     def scanner():
-        result=publish('scanner',lambda:engine.scan(source,a.cost,a.notify,getattr(a,'observe_bars',None)))
+        options = {"isolated": True} if getattr(a, "workspace", None) else {}
+        result=publish('scanner',lambda:engine.scan(source,a.cost,a.notify,getattr(a,'observe_bars',None),**options))
         if a.model and result=='OK':
             publish('ai',lambda:engine.local_note(STATE['brief'],a.model))
     def cycle(fn,seconds,afterhours):
@@ -144,9 +145,17 @@ def run_jobs(a):
         for job in jobs: threading.Thread(target=cycle,args=job,daemon=True).start()
         threading.Thread(target=ticker,args=(getattr(a,'observe_quotes',None),),daemon=True).start()
 
-def payload():
+def payload(team=False):
     with LOCK:
-        return json.dumps(dict(STATE,heartbeat=feeds.stamp()),allow_nan=False,ensure_ascii=True,separators=(',',':'))
+        state = STATE
+        if team:
+            # Never expose the personal CSV journal, automation settings or
+            # scanner account through the shared market-data endpoint.
+            public = ("source", "generated", "phase", "data", "errors", "cost", "brief",
+                      "health", "context", "indices", "options", "board", "quotes", "nse",
+                      "histories", "quant", "derivativeExamples", "riskExamples")
+            state = {key: STATE[key] for key in public if key in STATE}
+        return json.dumps(dict(state,heartbeat=feeds.stamp()),allow_nan=False,ensure_ascii=True,separators=(',',':'))
 
 def page(snapshot=False):
     doc=(ROOT/'index.html').read_text(encoding='utf8')

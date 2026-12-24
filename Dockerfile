@@ -23,6 +23,7 @@ COPY risk_api.py risk_engine.py risk_store.py risk_examples.py risk.js risk.css 
 COPY market_replay.py replay_engine.py replay_data.py replay_api.py replay_chart.js replay_chart.css replay.js replay.css ./
 COPY walkforward.py experiment_store.py experiment_api.py study_audit.py ./
 COPY posttrade.py posttrade_store.py posttrade_api.py operations.css studies.js settlement.js ./
+COPY access.css access.js identity_api.py identity_store.py approval_api.py approval_store.py team_access.py ./
 
 USER 10001:10001
 EXPOSE 8787

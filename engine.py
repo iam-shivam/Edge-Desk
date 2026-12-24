@@ -26,9 +26,10 @@ def correlate(returns):
         out[s]=pairs
     return out
 
-def opened():
-    LOCAL.mkdir(exist_ok=True)
-    db=sqlite3.connect(LOCAL/'edge.sqlite3',timeout=10)
+def opened(isolated=False):
+    if not isolated:
+        LOCAL.mkdir(exist_ok=True)
+    db=sqlite3.connect(':memory:' if isolated else LOCAL/'edge.sqlite3',timeout=10)
     db.execute('pragma journal_mode=WAL')
     db.execute('create table if not exists events(id text primary key,status text)')
     db.execute('''create table if not exists observations(
@@ -36,10 +37,10 @@ def opened():
         primary key(source,symbol,stamp))''')
     return db
 
-def scan(source,cost,channels,observe_bars=None):
+def scan(source,cost,channels,observe_bars=None,*,isolated=False):
     t=now()
     data,rets,errors={},{},[]
-    db=opened()
+    db=opened(True) if isolated else opened()
     try:
         for s in SYMS:
             if source!='demo': time.sleep(.55)
@@ -60,10 +61,10 @@ def scan(source,cost,channels,observe_bars=None):
             with db:
                 db.execute('insert or ignore into observations values(?,?,?,?,?,?)',
                            (source,s,d['stamp'],d['price'],d['label'],int(d['passed'])))
-                if source=='kite':
+                if source=='kite' and not isolated:
                     signal=d if fresh(d,now()) and DT.fromisoformat(d['stamp']).hour*60+DT.fromisoformat(d['stamp']).minute<=900 else None
                     paper.process(db,s,bars,signal,cost)
-            if source=='kite':
+            if source=='kite' and not isolated:
                 for ch in channels: alert(db,s,d,ch)
         for s,pairs in correlate(rets).items(): data[s]['corr']=pairs
         ledger=paper.overview(db)
@@ -73,7 +74,7 @@ def scan(source,cost,channels,observe_bars=None):
         if source=='demo':
             ledger=dict(trades=[],closed=0,win=None,drawdown=0,net=0)
             log=[]
-        try: j=journal() if source!='demo' else {}
+        try: j=journal() if source!='demo' and not isolated else {}
         except Exception:
             errors.append('Invalid journal.csv format')
             j={}

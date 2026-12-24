@@ -179,6 +179,7 @@ const payoffView = (() => {
   legs=choices[name]?.map(l=>({...l}))||[newLeg()]
   scenario=spot
  }
+ const canTransfer=()=>context&&typeof riskDesk!=='undefined'&&riskDesk.canWrite()
  function controls(){
   const names=Object.keys(choices)
   const options=names.map(name=>btn(name,'po-preset',name,name===preset)).join('')
@@ -192,7 +193,7 @@ const payoffView = (() => {
     <div class="actions">${number('Units per quantity',multiplier,'multiplier')}${number('Total costs ₹',cost,'cost')}</div>
    </div>
    <p>One expiry, up to six legs. Premiums stay fixed until you edit them, change contracts or use chain prices. Set units to the contract lot size for lot-based quantities. Costs apply once to the whole position.</p>`
-  const next=context&&typeof riskDesk!=='undefined'&&riskDesk.enabled()?
+  const next=canTransfer()?
     '<button type="button" data-po-action="risk">Review in Portfolio risk →</button><p class="amber" id="po-transfer" role="status"></p>':''
   return box('Strategy builder',fields+next)+`<div id="payoff-results">${results()}</div>`
  }
@@ -207,6 +208,7 @@ const payoffView = (() => {
   if(b.disabled) return
   const {poPreset,poAction}=b.dataset
   if(poAction==='risk'){
+   if(!canTransfer())return
    try{
     analyse(legs,multiplier,cost)
     const d=context.snapshot

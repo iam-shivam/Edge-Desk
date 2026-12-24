@@ -23,7 +23,7 @@ const settlementDesk=(()=>{
     <div class="pt-track"><span style="width:${100*v/(count||1)}%"></span></div></div>`).join('')}</div>
    ${!count?'<p>Fill a simulated order in Paper Desk to create the first obligation. Backtest and replay fills stay separate.</p>':
     `<p>${!r.working_day?'Non-settlement day. Preview a working date before processing.':s.due?'All due fills will be delivered together.':'No obligations due on this date.'} ${earliest?'Next due '+earliest+'.':''}</p>`}
-   <div class="actions">${live()?`<button class="ops-primary" type="button" data-pt="settle" ${s.due&&r.working_day&&r.audit.ok?'':'disabled'}>Settle due fills (${s.due})</button>
+   <div class="actions">${live()&&accessDesk.can('settle')?`<button class="ops-primary" type="button" data-pt="settle" ${s.due&&r.working_day&&r.audit.ok?'':'disabled'}>${accessDesk.team()?'Propose settlement':'Settle due fills'} (${s.due})</button>
    ${earliest?button('Preview '+earliest,'project',earliest):''}`:''}${nav(14,'Paper desk') + nav(22,'Financial audit →')}</div>
    </section>`
  }
@@ -49,13 +49,13 @@ const settlementDesk=(()=>{
  function calendar(r){
   const dates=r.holidays.join(', ')
   return box('Settlement calendar',`<p>One working day after the trade. Weekends are excluded. Enter additional exchange and bank holidays manually.</p>
-    ${live()?`<form data-form="calendar"><label>Non-settlement dates<textarea name="dates" maxlength="1500" placeholder="YYYY-MM-DD, YYYY-MM-DD">${esc(dates)}</textarea></label>
+    ${live()&&accessDesk.can('risk')?`<form data-form="calendar"><label>Non-settlement dates<textarea name="dates" maxlength="1500" placeholder="YYYY-MM-DD, YYYY-MM-DD">${esc(dates)}</textarea></label>
      ${submit('Review calendar')}</form><p><small>Replaces the saved list. Already settled batches retain their dates.</small></p>`:`<small>${esc(dates||'Weekends only')}</small>`}`)
  }
  function corporate(r){
   const available=r.positions.filter(p=>p.delivered_qty>0&&!r.fills.some(f=>f.symbol===p.symbol&&f.status!=='SETTLED'))
   return box('Corporate actions',`<p>Simulate an entitlement on delivered shares in this book only. Paper quotes and holdings stay unchanged.</p>
-   ${live()&&available.length?`<form data-form="action"><div class="ops-fields"><label>Stock<select name="symbol">${available.map(p=>opt(p.symbol,p.symbol+' · '+n(p.delivered_qty),false)).join('')}</select></label>
+   ${live()&&accessDesk.can('risk')&&available.length?`<form data-form="action"><div class="ops-fields"><label>Stock<select name="symbol">${available.map(p=>opt(p.symbol,p.symbol+' · '+n(p.delivered_qty),false)).join('')}</select></label>
     <label>Type<select name="kind"><option value="DIVIDEND">Cash dividend</option><option value="SPLIT">Share split</option><option value="BONUS">Bonus shares</option></select></label></div>
     <div class="ops-fields" id="pt-ratio">${input('INR per delivered share','amount',1,.01,1000000,.01)}</div>
     ${submit('Review action',!r.working_day||!r.audit.ok)}</form>`:'<small>Requires a fully settled stock and a working date.</small>'}`)
@@ -73,7 +73,7 @@ const settlementDesk=(()=>{
   return `<section><div class="row"><h2>Statement comparison</h2>${statementFlag(r)}</div>${details}
    <p>Compare your settled balances in INR. Use one CASH row and total cost for each delivered holding.</p>
    <div class="actions">${button('Export book CSV','template')}</div>
-   ${live()?`<form data-form="statement"><label>Load local CSV<input id="pt-file" type="file" accept=".csv,text/csv"></label>
+   ${live()&&accessDesk.can('audit')?`<form data-form="statement"><label>Load local CSV<input id="pt-file" type="file" accept=".csv,text/csv"></label>
     <textarea name="csv_text" aria-label="Statement CSV" maxlength="16384" required rows="4" placeholder="symbol,qty,amount_inr&#10;CASH,0,100000.00"></textarea>
     <small>Only a comparison record is saved. The CSV and individual differences are not archived.</small>
     <div class="actions">${submit('Compare and record',!r.audit.ok)}</div></form>`:`<pre>${esc(r.statement_template)}</pre>`}
@@ -81,12 +81,12 @@ const settlementDesk=(()=>{
  }
  function adjustments(r){
   return box('Cash adjustment',`<p>Post a signed, simulated correction with an explanation. An opposite entry reverses the amount while preserving the original record.</p>
-   ${live()?`<form data-form="adjust"><div class="ops-fields">${input('Signed INR · negative for a debit','amount','',-1000000,1000000,.01)}</div>
+   ${live()&&accessDesk.can('audit')?`<form data-form="adjust"><div class="ops-fields">${input('Signed INR · negative for a debit','amount','',-1000000,1000000,.01)}</div>
    <label>Reason<input type="text" name="reason" placeholder="Reason for the correction" minlength="5" maxlength="160" required></label>
    <div class="actions">${submit('Review adjustment',!r.audit.ok)}</div></form>`:''}`)
  }
  function archive(r){
-  return `<section><div class="row"><h2>Audit history</h2>${actions((live()?button('Record snapshot','audit'):'')+button('Export history','export'))}</div>
+  return `<section><div class="row"><h2>Audit history</h2>${actions((live()&&accessDesk.can('audit')?button('Record snapshot','audit'):'')+button('Export history','export'))}</div>
     <p>Each entry records the account revision and post-trade balances. Expand an entry to see the saved figures.</p>
     ${live()?'<small>End-of-day snapshot · '+(r.eod_enabled?'Enabled from 16:00 IST':'Manual · set EDGE_EOD_AUDIT=1 before startup for automatic snapshots')+'</small>':''}
     ${r.events.length?r.events.map(e=>`<details class="wf-fold"><summary>#${e.version} · ${e.as_of} · ${esc(e.kind)} &nbsp; ${esc(e.message)}</summary>
@@ -128,9 +128,10 @@ const settlementDesk=(()=>{
   }
   function review(key,body,text){
    pending={key,body}
+   const approval=accessDesk.team()&&['settle','adjust','action','calendar'].includes(key)
    const c=$('pt-confirm')
-   c.innerHTML=`<div class="ops-review"><strong>${esc(text)}</strong><p>Save to the simulated book on ${report.as_of}. This adds a permanent history entry and fixes the earliest date for future entries.</p>
-    <div class="actions">${button('Confirm entry','confirm')+button('Cancel','dismiss')}</div></div>`
+   c.innerHTML=`<div class="ops-review"><strong>${esc(text)}</strong><p>${approval?'Request a second person to review this change. No balance changes until approval.':'This adds a permanent entry and fixes the earliest date for future entries.'} Book date · ${report.as_of}.</p>
+    <div class="actions">${button(approval?'Send for approval':'Confirm entry','confirm')+button('Cancel','dismiss')}</div></div>`
    c.scrollIntoView({block:'center'})
    c.querySelector('button').focus({preventScroll:true})
   }
@@ -138,7 +139,12 @@ const settlementDesk=(()=>{
    if(!pending||!live())return
    const {key,body}=pending
    const {version,revision,as_of,csrf}=report
-   const r=await request(api+'/'+key,{...body,revision,version,as_of},csrf)
+   const payload={...body,revision,version,as_of}
+   if(accessDesk.team()&&['settle','adjust','action','calendar'].includes(key)){
+    await accessDesk.propose(key,payload)
+    return
+   }
+   const r=await request(api+'/'+key,payload,csrf)
    if(!el.isConnected)return
    draw(r)
    $('pt-confirm').innerHTML=`<p class="ops-success">${r.replayed?'Previously saved · ':''}${esc(r.receipt.message)}</p>`

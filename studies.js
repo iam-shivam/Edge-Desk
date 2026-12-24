@@ -171,7 +171,7 @@ const studyDesk=(()=>{
  }
  function reportView(run){
   const r=run.status==='completed'?run.report:null,s=r?.summary
-  const buttons=live()?actions((active(run)?button('Cancel job','cancel'):button('Edit as new','edit'))+
+  const buttons=live()&&accessDesk.can('research')?actions((active(run)?button('Cancel job','cancel'):button('Edit as new','edit'))+
     (['failed','cancelled'].includes(run.status)?button('Resume','retry'):'')+
     (run.status==='completed'?button('Rerun frozen data','rerun'):'')+button('Refresh','refresh')):''
   const top=`<div class="ops-top row"><div><div class="actions"><strong>#${run.id} · ${esc(run.name)}</strong>${tag(run)}${status(run)}</div>
@@ -191,9 +191,9 @@ const studyDesk=(()=>{
  }
  function tracker(){
   const c=state.catalog
-  const head=`<div class="ops-top row">${actions((live()?nav(19,'+ New study'):'')+(c.runs.length?`<select id="wf-run" aria-label="Experiment">${c.runs.map(x=>opt(x.id,'#'+x.id+' · '+x.name,state.id===x.id)).join('')}</select>`:'') )}
+  const head=`<div class="ops-top row">${actions((live()&&accessDesk.can('research')?nav(19,'+ New study'):'')+(c.runs.length?`<select id="wf-run" aria-label="Experiment">${c.runs.map(x=>opt(x.id,'#'+x.id+' · '+x.name,state.id===x.id)).join('')}</select>`:'') )}
     <small>${live()?esc(c.storage)+' · '+(c.worker?'Worker ready':'Worker stopped'):'Fictional experiment'}</small></div>`
-  if(!state.run)return head+box('No experiments yet','<p>Run a study in Backtesting lab to track its progress, review the selected parameters and inspect every test fill.</p>'+nav(19,'Set up backtest'))
+  if(!state.run)return head+box('No experiments yet','<p>Run a study in Backtesting lab to track its progress, review the selected parameters and inspect every test fill.</p>'+(accessDesk.can('research')?nav(19,'Set up backtest'):''))
   const runs=live()?box('Recent experiments',table(['Run','Status','Data','Stocks','Windows','Net P&L','Submitted · IST'],
    c.runs.map(x=>[button('#'+x.id+' · '+esc(x.name),'open',x.id,x.id===state.id),status(x),tag(x),x.config.symbols.length,x.completed+'/'+x.total,pnl(x.summary?.pnl),dt(x.created)]))):''
   return head+reportView(state.run)+runs

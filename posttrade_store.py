@@ -104,54 +104,59 @@ class PostTradeStore:
                                      history, as_of), eod_enabled=self._thread is not None)
 
     def submit(self, book, key, op, params):
-        fingerprint = _hash([op, params])
         with paper_store.transaction(self.engine) as db:
-            paper = self._paper(db, book)
-            previous, history, records = self._history(db)
-            clock = book.clock().astimezone(IST)
-            today = clock.date().isoformat()
-            scheduled = op == "eod"
-            if scheduled:
-                if key in records:
-                    return True
-                if key != "eod:" + today or clock.hour < 16 or clock.weekday() >= 5:
-                    return False
-                current = posttrade.report(paper, self.source, today, history)
-                if (current["as_of"] != today or not current["working_day"]
-                        or not any(f["trade_date"] == today or f["status"] == "DUE"
-                                   for f in current["fills"])):
-                    return False
-                op = "audit"
-                params = dict(revision=paper["revision"], version=len(history), as_of=today)
+            return self.submit_in(db, book, key, op, params)
+
+    def submit_in(self, db, book, key, op, params, *, preview=False):
+        """Use the caller's account transaction. A preview validates without posting."""
+        fingerprint = _hash([op, params])
+        paper = self._paper(db, book)
+        previous, history, records = self._history(db)
+        clock = book.clock().astimezone(IST)
+        today = clock.date().isoformat()
+        scheduled = op == "eod"
+        if scheduled:
             if key in records:
-                row = records[key]
-                if row["fingerprint"] != fingerprint:
-                    raise paper_store.Conflict("Request key already used with different instructions.")
-                receipt = row["event"]
-                current = posttrade.report(paper, self.source, today, history)
-                # A retry can reproduce statement detail from the caller's CSV
-                # only when it still targets the same settled book. Never log CSV.
-                if (op == "statement" and len(history) == receipt["version"]
-                        and paper["revision"] == receipt["revision"]):
-                    current["statement"] = posttrade.change(current, op, params)[1]
-                return dict(current, replayed=True, receipt=receipt, eod_enabled=self._thread is not None)
-            if params["revision"] != paper["revision"] or params["version"] != len(history):
-                raise paper_store.Conflict("Paper account or settlement book changed. Refresh and review.")
-            current = posttrade.report(paper, self.source, today, history, params["as_of"])
-            event, statement = posttrade.change(current, op, params)
-            event["at"] = clock.isoformat()
-            if scheduled:
-                event.update(scheduled=True, message="End-of-day audit. " + event["message"])
-            result = posttrade.report(paper, self.source, today, history+[event], params["as_of"])
-            if not result["audit"]["ok"] and op != "audit":
-                raise ValueError("The settlement book could not be reconciled.")
-            event.update(snapshot=result["summary"], audit=result["audit"],
-                         statement_status=result["statement_status"])
-            digest = _hash([self.source, previous, key, fingerprint, event])
+                return True
+            if key != "eod:" + today or clock.hour < 16 or clock.weekday() >= 5:
+                return False
+            current = posttrade.report(paper, self.source, today, history)
+            if (current["as_of"] != today or not current["working_day"]
+                    or not any(f["trade_date"] == today or f["status"] == "DUE"
+                               for f in current["fills"])):
+                return False
+            op = "audit"
+            params = dict(revision=paper["revision"], version=len(history), as_of=today)
+        if key in records:
+            row = records[key]
+            if row["fingerprint"] != fingerprint:
+                raise paper_store.Conflict("Request key already used with different instructions.")
+            receipt = row["event"]
+            current = posttrade.report(paper, self.source, today, history)
+            # A retry can reproduce statement detail from the caller's CSV
+            # only when it still targets the same settled book. Never log CSV.
+            if (op == "statement" and len(history) == receipt["version"]
+                    and paper["revision"] == receipt["revision"]):
+                current["statement"] = posttrade.change(current, op, params)[1]
+            return dict(current, replayed=True, receipt=receipt, eod_enabled=self._thread is not None)
+        if params["revision"] != paper["revision"] or params["version"] != len(history):
+            raise paper_store.Conflict("Paper account or settlement book changed. Refresh and review.")
+        current = posttrade.report(paper, self.source, today, history, params["as_of"])
+        event, statement = posttrade.change(current, op, params)
+        event["at"] = clock.isoformat()
+        if scheduled:
+            event.update(scheduled=True, message="End-of-day audit. " + event["message"])
+        result = posttrade.report(paper, self.source, today, history+[event], params["as_of"])
+        if not result["audit"]["ok"] and op != "audit":
+            raise ValueError("The settlement book could not be reconciled.")
+        event.update(snapshot=result["summary"], audit=result["audit"],
+                     statement_status=result["statement_status"])
+        digest = _hash([self.source, previous, key, fingerprint, event])
+        if not preview:
             db.execute(self.log.insert().values(account=self.source, version=event["version"],
                        revision=paper["revision"], request_key=key, fingerprint=fingerprint,
                        digest=digest, event=event))
-            if scheduled:
-                return True
-            return dict(result, replayed=False, receipt=event, statement=statement,
-                        eod_enabled=self._thread is not None)
+        if scheduled:
+            return True
+        return dict(result, replayed=False, receipt=event, statement=statement,
+                    eod_enabled=self._thread is not None)

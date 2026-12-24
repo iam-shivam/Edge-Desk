@@ -19,6 +19,8 @@ from starlette.concurrency import run_in_threadpool
 import uvicorn
 
 import terminal
+import team_access as access
+from stream_bus import EventBus
 import derivatives
 import risk_api
 import replay_api
@@ -145,15 +147,28 @@ def monitor(store, stop):
 
 
 def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk_worker=True,
-               run_experiment_worker=True):
+               run_experiment_worker=True, *, team=False, workspace="default"):
     """Use one worker and one account namespace per source. Never send orders."""
     if source not in ("demo", "public", "monetry", "kite"):
         raise ValueError("Invalid research source")
+    if not team and workspace != "default":
+        raise ValueError("Named workspaces require team mode.")
+    access.workspace_name(workspace)
     if store is None:
-        store = PaperStore(database_engine(), source)
+        engine = access.workspace_engine(workspace) if team else database_engine()
+        store = PaperStore(engine, source)
     if store.source != source:
         raise ValueError("Account source mismatch")
     token = secrets.token_urlsafe(32)
+    if team:
+        from identity_store import IdentityStore
+        from approval_store import ApprovalStore
+        import identity_api
+        import approval_api
+        identity = IdentityStore(store.engine, source, secrets.token_bytes(48))
+        approvals = ApprovalStore(store.engine, source)
+        if bus is None:
+            bus = EventBus("edgedesk:team:" + workspace + ":" + source)
     stop = threading.Event()
     stream = LiveStream(store, bus=bus)
     risks = RiskStore(store.engine, source)
@@ -166,6 +181,11 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     @asynccontextmanager
     async def lifespan(app):
         await run_in_threadpool(store.start)
+        if team:
+            await run_in_threadpool(identity.start)
+            await run_in_threadpool(approvals.start)
+        else:
+            await run_in_threadpool(access.personal_check, store.engine)
         await run_in_threadpool(risks.start)
         await run_in_threadpool(replays.start)
         await run_in_threadpool(studies.start)
@@ -180,6 +200,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             stream.start(enable_feeds=run_dashboard)
             if run_dashboard:
                 args = terminal.parse(["--source", source])
+                if team:
+                    args.workspace = workspace
                 args.model = ""
                 if source != "demo":
                     args.observe_bars = replays.observe
@@ -203,8 +225,14 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 worker.join(timeout=6)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.5", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.6", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
+    app.state.team = team
+    if team:
+        app.state.identity = identity
+        app.state.approvals = approvals
+        app.include_router(identity_api.router(identity, token))
+        app.include_router(approval_api.router(approvals, store, settlement, identity))
     app.state.stream = stream
     app.state.risks = risks
     app.state.risk_worker = risk_worker
@@ -238,6 +266,29 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             return JSONResponse({"detail":"Use the local dashboard address."}, status_code=403)
         if request.headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
             return JSONResponse({"detail":"Cross-site request denied."}, status_code=403)
+        path = request.url.path
+        request.state.user = None
+        if team:
+            public = (request.method == "GET" and (
+                path in ("/", "/api/v1/health", "/favicon.ico") or path[1:] in ASSETS))
+            auth_entry = ((request.method == "GET" and path == access.AUTH+"/session") or
+                          (request.method == "POST" and path in {
+                              access.AUTH+"/login", access.AUTH+"/refresh", access.AUTH+"/logout"}))
+            if not public:
+                try:
+                    principal = await run_in_threadpool(identity.authenticate, request.cookies.get(identity_api.ACCESS, ""))
+                except SQLAlchemyError:
+                    return JSONResponse({"detail":"Account service is unavailable."}, status_code=503)
+                request.state.user = principal
+                if not auth_entry:
+                    sid = request.headers.get("x-edge-session")
+                    if not principal or (sid is not None and sid != principal["session_id"]):
+                        return JSONResponse({"detail":"Sign in to this workspace."}, status_code=401)
+                    if path in access.PROTECTED:
+                        return JSONResponse({"detail":"Submit a request in Approvals. Direct changes are disabled."},
+                                            status_code=403)
+                    if not access.permitted(request.method, path, principal["role"]):
+                        return JSONResponse({"detail":"Your role cannot perform this operation."}, status_code=403)
         if request.method == "POST":
             if request.headers.get("origin") not in (None, "http://" + host):
                 return JSONResponse({"detail":"Origin denied."}, status_code=403)
@@ -251,12 +302,14 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 limit = 49152 if request.url.path.endswith("/open") else 24576
             if request.url.path.startswith(posttrade_api.BASE + "/"):
                 limit = 32768 if request.url.path.endswith("/statement") else 16384
+            if path == access.QUEUE:
+                limit = 16384
             if not length.isdecimal() or len(length)>5 or int(length) > limit:
                 return JSONResponse({"detail":"Use a small JSON request."}, status_code=413)
             if request.headers.get("content-type","").split(";")[0].lower() != "application/json":
                 return JSONResponse({"detail":"Expected application/json."}, status_code=415)
-            if request.url.path.startswith((API, DERIV, risk_api.BASE, replay_api.BASE,
-                                            experiment_api.BASE, posttrade_api.BASE)) and not secrets.compare_digest(
+            if (team or path.startswith((API, DERIV, risk_api.BASE, replay_api.BASE,
+                                         experiment_api.BASE, posttrade_api.BASE))) and not secrets.compare_digest(
                     request.headers.get("x-edge-csrf","").encode(), token.encode()):
                 return JSONResponse({"detail":"Refresh the paper desk before submitting."}, status_code=403)
         response = await call_next(request)
@@ -331,6 +384,17 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 or not re.fullmatch("[0-9]{1,16}", cursor)
                 or session is not None and not re.fullmatch("[0-9a-f]{32}", session)):
             return await ws.close(code=1008)
+        async def authorized():
+            if not team:
+                return True
+            try:
+                principal = await run_in_threadpool(identity.authenticate, ws.cookies.get(identity_api.ACCESS, ""))
+                return principal is not None and principal["role"] in access.BOOK
+            except SQLAlchemyError:
+                return False
+
+        if not await authorized():
+            return await ws.close(code=1008)
         await ws.accept()
         last = int(cursor)
         if last and session is None:
@@ -340,6 +404,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             while not stream.quit.is_set():
                 t = asyncio.get_running_loop().time()
                 if t >= heartbeat or stream.bus.status()["cursor"] != last:
+                    if not await authorized():
+                        return await ws.close(code=1008)
                     frame = stream.frame(last, session)
                     await asyncio.wait_for(ws.send_json(frame), timeout=5)
                     last, session = frame["cursor"], frame["session"]
@@ -383,7 +449,9 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         return transact(key, "tick", body)
 
     @app.post(API+"/halt")
-    def halt(body: Halt, key: Key):
+    def halt(body: Halt, key: Key, request: Request):
+        if team and not body.enabled and request.state.user["role"] not in access.CONTROL:
+            raise HTTPException(403, "A risk manager or administrator must resume trading.")
         return transact(key, "halt", body)
 
     @app.post(API+"/limits")
@@ -392,11 +460,15 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
 
     @app.get("/", include_in_schema=False)
     def dashboard():
-        return HTMLResponse(terminal.page().replace("<body>", '<body data-paper-desk="true">'))
+        flags = f' data-team="true" data-workspace="{workspace}" data-source="{source}"' if team else ""
+        page = terminal.page()
+        if team:
+            page = page.replace("PERSONAL WORKSPACE", "TEAM WORKSPACE")
+        return HTMLResponse(page.replace("<body>", '<body data-paper-desk="true"' + flags + '>'))
 
     @app.get("/api/state")
     def state():
-        return Response(terminal.payload(), media_type="application/json")
+        return Response(terminal.payload(team=True) if team else terminal.payload(), media_type="application/json")
 
     @app.get("/api/health")
     def feeds():
@@ -443,6 +515,25 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--host", choices=("127.0.0.1", "0.0.0.0"), default="127.0.0.1")
     parser.add_argument("--source", choices=("demo", "public", "kite", "monetry"), default="demo")
+    parser.add_argument("--team", action="store_true", help="Require sign-in and dual approval")
+    parser.add_argument("--workspace", default="default", help="Independent local team database or PostgreSQL schema")
+    setup = parser.add_mutually_exclusive_group()
+    setup.add_argument("--init-admin", action="store_true", help="Enroll the first administrator and exit")
+    setup.add_argument("--setup", action="store_true", help="Prompt only on the first interactive team startup")
     args = parser.parse_args()
-    uvicorn.run(create_app(args.source), host=args.host, port=args.port, proxy_headers=False,
+    if not args.team and (args.init_admin or args.setup or args.workspace != "default"):
+        parser.error("Specify --team to use team workspace options.")
+    if args.team and args.host != "127.0.0.1":
+        parser.error("Start Team Desk on loopback.")
+    try:
+        if args.init_admin or args.setup:
+            access.initialize_team(args.source, args.workspace, args.init_admin)
+        if args.init_admin:
+            raise SystemExit(0)
+        application = create_app(args.source, team=args.team, workspace=args.workspace)
+    except ValueError as exc:
+        parser.error(str(exc))
+    except SQLAlchemyError:
+        parser.error("Cannot open the database. Check workspace access and schema permissions.")
+    uvicorn.run(application, host=args.host, port=args.port, proxy_headers=False,
                 ws="websockets-sansio", ws_max_size=4096)

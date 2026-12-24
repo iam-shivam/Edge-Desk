@@ -5,8 +5,15 @@ const n=(x,p=2)=>Number.isFinite(x)?x.toLocaleString('en-IN',{maximumFractionDig
 const pct=x=>x==null?'—':`<span class="${x<0?'down':'up'}">${x>0?'+':''}${n(x)}%</span>`,money=x=>x==null?'—':'₹'+n(x)
 const dt=t=>t?esc(t.slice(0,16).replace('T',' ')):'No timestamp'
 const tabs=['Market radar','Price structure','Options flow','Global markets','News & filings','Strategy lab','Paper trades','Trade journal','Analyst notes','Connections','NSE research','Private bots','Algo comparison','Quant lab','Paper desk','Live stream','Derivatives lab','Portfolio risk','Market replay']
-tabs.push('Backtesting lab','Experiments','Settlement','Financial audit')
-const deskRoutes=['paper','stream','derivatives','risk','replay','backtest','experiments','settlement','audit']
+tabs.push('Backtesting lab','Experiments','Settlement','Financial audit','Account & access','Approvals')
+const deskRoutes=['paper','stream','derivatives','risk','replay','backtest','experiments','settlement','audit','access','approvals']
+function visibleTab(i){
+ if(!accessDesk.team())return true
+ if(!accessDesk.user()||[6,7,9,11].includes(i))return false
+ if([14,15,17,21,22,24].includes(i))return accessDesk.can('book')
+ if([18,19].includes(i))return accessDesk.can('research')
+ return true
+}
 const box=(title,body)=>`<section><h2>${title}</h2>${body}</section>`
 const tile=(name,value,detail='')=>`<div class="tile"><small class="cap">${name}</small><div class="big">${value}</div><small>${detail}</small></div>`
 const tiles=(x)=>`<div class="tiles">${x.join('')}</div>`
@@ -112,7 +119,7 @@ function radar(d){
  <div class="row"><b>${up} advancing</b><span class="down">${down} declining</span></div><br>
  ${rows.map(([s,x])=>`<div class="line row">${btn(esc(s),'sym',s,s===sym)}${spark(x.series)}${pct(x.change)}</div>`).join('')}</section></div>`
  out+=box('Breakout scanner',table(['Stock','Close','Since open','Volume ×','Efficiency','Regime','Setup','Bar close IST'],rows.map(([s,x])=>[btn(esc(s),'sym',s,s===sym),money(x.price),pct(x.change),n(x.rv),n(x.er),esc(x.trend),x.passed?`<b>${esc(x.label)}</b>`:esc(x.label),dt(x.stamp)])))
- }else out+=notice('Waiting for a continuous session. Check Connections for feed status.')
+ }else out+=notice('Waiting for a continuous session.'+(visibleTab(9)?' Check Connections for feed status.':''))
  if(D.openalgo)out+=openAlgoPanel()
  const b=arr(D.board).length?D.board:Object.fromEntries(arr(D.quotes).filter(([s])=>!['NIFTY','BANKNIFTY','SENSEX'].includes(s)))
  out+=box('Equity tape · F&O underlyings',`<div class="row"><input id="finder" placeholder="Filter symbol" aria-label="Filter symbol" value="${esc(needle)}"><small>${arr(b).length} received · change from previous close</small></div><div id="tape">${tape(b)}</div>`)
@@ -326,7 +333,7 @@ function nseMovers(){
    if(article)matches.push(`<div class="line"><b>${esc(name)}</b> · ${dt(article.stamp)} IST<br><a href="${esc(article.url)}" target="_blank" rel="noopener noreferrer">${esc(article.title)} ↗</a></div>`)
  }
  return box('Largest moves in the returned list',`<small>cm-market · delayed · ${dt(x.stamp)} IST</small><p>${esc(x.note||'')}</p>`+
-   table(['Symbol','Price','Day','Shares'],rows.map(r=>[btn(esc(r.symbol),'research',r.symbol),money(r.price),pct(r.change),n(r.volume)]),'No movers available yet. Check Connections.'))+
+   table(['Symbol','Price','Day','Shares'],rows.map(r=>[btn(esc(r.symbol),'research',r.symbol),money(r.price),pct(r.change),n(r.volume)]),'No movers available yet.'+(visibleTab(9)?' Check Connections.':'')))+
    box('What could explain a move?',`<p>These price changes alone cannot establish a cause. Compare the timing with filings, sector moves and the wider market. Headline matches use exact ticker text in recent NSE releases.</p>`+(matches.join('')||'<small>No matching ticker in the loaded NSE headlines.</small>'))
 }
 function nseView(){
@@ -354,14 +361,17 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{if(e.target.id==='nse-range')nseUI.months=Number(e.target.value)})
 let lastNavTab=-1
 function render(){
+ if(accessDesk.team()&&!accessDesk.user())return
+ if(!visibleTab(tab))tab=0
  const rows=tab===12&&arr(D.histories).length?arr(D.histories):arr(D.data)
  if(rows.length&&!rows.some(([s])=>s===sym))sym=rows[0][0]
  const d=D.data?.[sym]
  $('clock').innerHTML=`<i>${D.source==='demo'?'SIMULATION':window.SNAPSHOT?'SAVED SNAPSHOT':offline?'DISCONNECTED':'LOCAL WORKER'}</i>${esc(({kite:'Kite candles',monetry:'Monetry / Yahoo · delayed',public:'Public · may be delayed',demo:'Fictional data'})[D.source]||'Starting')} <small>Scan ${dt(D.generated)} IST</small>`
+ $('clock').insertAdjacentHTML('beforeend',accessDesk.header())
  if(tab!==lastNavTab){
   const nav=$('nav')
-  nav.innerHTML=tabs.map((t,i)=>btn(`<span>${String(i+1).padStart(2,'0')}</span>${t}`,'tab',i,i===tab)).join('')
-  const active=nav.children[tab]
+  nav.innerHTML=tabs.map((t,i)=>visibleTab(i)?btn(`<span>${String(i+1).padStart(2,'0')}</span>${t}`,'tab',i,i===tab):'').join('')
+  const active=nav.querySelector('[data-tab="'+tab+'"]')
   if(active&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=active.offsetLeft-nav.offsetLeft-(nav.clientWidth-active.offsetWidth)/2
   if(active&&nav.scrollHeight>nav.clientHeight){
    const y=active.getBoundingClientRect().top-nav.getBoundingClientRect().top
@@ -370,7 +380,7 @@ function render(){
   lastNavTab=tab
  }
  $('head').innerHTML=`<div class="row"><h1>${tabs[tab]}</h1>${[0,1,5,12].includes(tab)&&rows.length?`<select id="stock" aria-label="Active stock">${rows.map(([s])=>`<option ${s===sym?'selected':''}>${esc(s)}</option>`).join('')}</select>`:''}</div>`
- $('issues').textContent=offline?'Worker unreachable. The display is frozen.':D.errors?.length?D.errors.length+' scan issues · see Connections':!window.SNAPSHOT&&D.source!=='demo'&&D.generated&&Date.now()-Date.parse(D.generated)>360000?'Last scan is older than six minutes. Check timestamps.':''
+ $('issues').textContent=offline?'Worker unreachable. The display is frozen.':D.errors?.length?D.errors.length+' scan issues'+(visibleTab(9)?' · see Connections':' · check feed status with your administrator'):!window.SNAPSHOT&&D.source!=='demo'&&D.generated&&Date.now()-Date.parse(D.generated)>360000?'Last scan is older than six minutes. Check timestamps.':''
  let positions=[...document.querySelectorAll('.scroll,.chart')].map(x=>[x.scrollTop,x.scrollLeft])
  if(tab===15&&$('stream-desk')){streamActive(true);return}
  if(tab===16&&$('derivatives-lab')&&derivativesCurrent())return
@@ -379,16 +389,18 @@ function render(){
  if(tab>=19&&$('ops-'+tab))return
  if(tab!==18)replayDesk.pause()
  let fn=[radar,structure,options,globalView,news,lab,paperView,journalView,notes,connections,nseView,botsView,comparison,quantView,tradingView,streamView,derivativesView,riskDesk.view,replayDesk.view,
-  studyDesk.view,studyDesk.view,settlementDesk.view,settlementDesk.view][tab]
- $('area').innerHTML=!d&&[1,5].includes(tab)?notice('No five-minute bars available. Check Connections.'):fn(d)
+  studyDesk.view,studyDesk.view,settlementDesk.view,settlementDesk.view,accessDesk.view,accessDesk.view][tab]
+ $('area').innerHTML=!d&&[1,5].includes(tab)?notice('No five-minute bars available.'+(visibleTab(9)?' Check Connections.':'')):fn(d)
  streamActive(tab===15)
  if(tab===17)riskDesk.refresh()
  if(tab===18)replayDesk.start()
  if(tab===19||tab===20)studyDesk.start()
  if(tab===21||tab===22)settlementDesk.start()
+ if(tab===23||tab===24)accessDesk.start()
  document.querySelectorAll('.scroll,.chart').forEach((x,i)=>{if(positions[i]){x.scrollTop=positions[i][0];x.scrollLeft=positions[i][1]}})
 }
 document.addEventListener('click',e=>{
+ if(accessDesk.team()&&!accessDesk.user())return
  const b=e.target.closest('button')
  if(!b)return
  if(b.type==='submit'&&b.form)return
@@ -403,6 +415,7 @@ document.addEventListener('click',e=>{
    return askNSE('history')
  }
  if(b.dataset.tab!=null){
+  if(!visibleTab(+b.dataset.tab))return
   tab=+b.dataset.tab
   if(document.body.dataset.paperDesk&&!window.SNAPSHOT)history.replaceState(null,'',location.pathname+location.search+(deskRoutes[tab-14]?'#'+deskRoutes[tab-14]:''))
   window.scrollTo(0,0);$('area').innerHTML=''
@@ -418,7 +431,7 @@ document.addEventListener('click',e=>{
  if(b.dataset.qmodel)quantUI.model=b.dataset.qmodel
  if(b.dataset.qperiod)quantUI.period=b.dataset.qperiod
  render()
- if(tab===14)tradingRefresh()
+ if(tab===14&&visibleTab(14))tradingRefresh()
  if(b.dataset.qpair)document.querySelector('#q-focus')?.scrollIntoView({block:'start'})
 })
 document.addEventListener('change',e=>{if(e.target.id==='stock'){sym=e.target.value;render()}})
@@ -436,7 +449,7 @@ async function refresh(){
  }catch{offline=true}
  busy=false
  if(!['INPUT','SELECT'].includes(document.activeElement?.tagName)||(offline&&tab!==10))render()
- if(tab===14)tradingRefresh()
+ if(tab===14&&visibleTab(14))tradingRefresh()
 }
 const route=deskRoutes.indexOf(location.hash.slice(1))
 if(window.SNAPSHOT){
@@ -448,5 +461,7 @@ if(window.SNAPSHOT){
 }else{
  if(document.body.dataset.paperDesk)tab=14
  if(route>=0)tab=14+route
- refresh();setInterval(refresh,4000)
+ const launchDesk=()=>{refresh();setInterval(refresh,4000)}
+ if(accessDesk.team())accessDesk.init().then(ready=>{if(ready)launchDesk()})
+ else launchDesk()
 }

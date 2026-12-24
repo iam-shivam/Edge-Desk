@@ -2,6 +2,12 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Team sign-in and financial approvals
+
+Run **TeamDesk.cmd** for a separate paper workspace with named accounts. On first launch, create the administrator privately in the terminal. Open [Access](http://127.0.0.1:8787/#access) to add another reviewer. Use [Approvals](http://127.0.0.1:8787/#approvals) to review paper limits, settlement batches, calendar changes, corporate actions and cash adjustments. A second authorized account must approve each change before it takes effect.
+
+[Team setup, role matrix and a two-person demo](ACCESS.md) cover SQLite, optional PostgreSQL and the local security boundary. Docker stays optional. Personal mode and the offline example do not require credentials.
+
 ## Walk-forward research and post-trade operations
 
 Run **PaperDesk.cmd** on Windows. The local FastAPI dashboard uses Python and SQLite by default. Docker, Redis and PostgreSQL are optional. Back up an existing database with the service stopped before upgrading. The first startup adds the experiment tables and simulated settlement history.
@@ -124,7 +130,7 @@ Copy journal.example.csv to journal.csv and replace examples with your own close
 
 ## Developer notes
 
-- GET / serves the UI. GET /api/state supplies the current JSON document. GET /api/health exposes attempted jobs and durations. Only loopback hosts and explicit routes are accepted. No authentication is provided for local processes. Do not forward this port or bind it publicly.
+- GET / serves the UI. GET /api/state supplies the current JSON document. GET /api/health exposes attempted jobs and durations. Only loopback hosts and explicit routes are accepted. The personal dashboard has no sign-in. For authenticated paper workspaces use TeamDesk.cmd. Do not forward this port or bind it publicly.
 - The local SQLite database contains observations, paper trades, transitions and delivery records. Market data and private files should remain local. Never redistribute broker quotes without permission.
 - Run `python -B -m unittest discover -v`, `python -B Check.py` and `node --check app.js`. Provider calls in tests are mocked. Run `python -B terminal.py --source demo --snapshot` to regenerate the fictional walkthrough. The original single-file prototype is separate. Its CLI uses desk.py. Prefer terminal.py for this edition.
 - Keep generated market reports, trading records and local credentials out of public commits.
