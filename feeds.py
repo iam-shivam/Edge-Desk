@@ -5,6 +5,7 @@ from urllib.request import urlopen
 from concurrent.futures import ThreadPoolExecutor
 from research import ROOT, cli, SYMS, now, DT, IST, request
 from lab import walk
+from experiments import compare
 
 INDICES={'NIFTY':'^NSEI','BANKNIFTY':'^NSEBANK','SENSEX':'^BSESN'}
 INDEX_NAMES={'NIFTY':'NSE:NIFTY 50','BANKNIFTY':'NSE:NIFTY BANK','SENSEX':'BSE:SENSEX'}
@@ -35,11 +36,33 @@ def histories(cost):
         try:
             bars=public_history(s)
             out=walk(bars,cost)
+            out['comparison']=compare(bars,cost)
             out.update(start=bars[0][0].date().isoformat(),end=bars[-1][0].date().isoformat(),count=len(bars))
             return s,out
         except Exception as e:
             return s,dict(summary='Daily data unavailable · '+type(e).__name__,folds=[])
     with ThreadPoolExecutor(2) as pool: return dict(pool.map(get,SYMS))
+
+def synthetic_history(cost):
+    """Deterministic, entirely fictional teaching data. No remote traffic."""
+    from datetime import timedelta
+    import random
+    samples={}
+    for symbol in SYMS:
+        rng=random.Random('series:'+symbol)
+        day=DT(2025,2,14,15,30,tzinfo=IST)
+        days=[]
+        while len(days)<940:
+            if day.weekday()<5: days.append(day)
+            day-=timedelta(days=1)
+        bars=[]
+        price=800.
+        for day in reversed(days):
+            opening=price*math.exp(rng.gauss(0,.005))
+            price=opening*math.exp(rng.gauss(.0002,.013))
+            bars.append([day,opening,max(opening,price)*1.003,min(opening,price)*.997,price,10000])
+        samples[symbol]=dict(comparison=compare(bars,cost),folds=[],summary='Fictional daily comparison only.')
+    return samples
 
 def indices():
     out={}

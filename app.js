@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id), arr=x=>Object.entries(x||{}), esc=x=>St
 const n=(x,p=2)=>Number.isFinite(x)?x.toLocaleString('en-IN',{maximumFractionDigits:p,minimumFractionDigits:0}):'—'
 const pct=x=>x==null?'—':`<span class="${x<0?'down':'up'}">${x>0?'+':''}${n(x)}%</span>`,money=x=>x==null?'—':'₹'+n(x)
 const dt=t=>t?esc(t.slice(0,16).replace('T',' ')):'No timestamp'
-const tabs=['Market radar','Price structure','Options flow','Global markets','News & filings','Strategy lab','Paper trades','Trade journal','Analyst notes','Connections','NSE research','Private bots']
+const tabs=['Market radar','Price structure','Options flow','Global markets','News & filings','Strategy lab','Paper trades','Trade journal','Analyst notes','Connections','NSE research','Private bots','Algo comparison']
 const box=(title,body)=>`<section><h2>${title}</h2>${body}</section>`
 const tile=(name,value,detail='')=>`<div class="tile"><small class="cap">${name}</small><div class="big">${value}</div><small>${detail}</small></div>`
 const tiles=(x)=>`<div class="tiles">${x.join('')}</div>`
@@ -15,6 +15,59 @@ const report=(data,label='Condition',unit='Mean bp')=>table([label,'Count',unit,
 function spark(bars){
  let v=bars.map(x=>x[4]),lo=Math.min(...v),rng=Math.max(...v)-lo||1
  return `<svg class="spark" width="84" height="28" viewBox="0 0 84 28"><polyline points="${v.map((p,i)=>`${i*82/(v.length-1||1)},${25-22*(p-lo)/rng}`).join(' ')}" fill="none" stroke="${v.at(-1)>=v[0]?'#62e5c7':'#ff8393'}" stroke-width="1.5"/></svg>`
+}
+let horizon='252',model='SMA 20 / 50',vwapOn=true
+function go(s){
+ if(!/^[A-Z0-9][A-Z0-9&.-]{0,29}$/.test(s))return ''
+ return `<a href="https://gocharting.com/terminal?ticker=${encodeURIComponent('NSE:'+s)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(s)} on GoCharting and check the selected symbol">GoCharting ↗</a>`
+}
+function vwap(a){
+ let sum=0,qty=0
+ return a.map(([,o,h,l,c,v])=>{
+ if(Number.isFinite(v)&&v>0){sum+=v*(h+l+c)/3;qty+=v}
+ return qty?sum/qty:null
+ })
+}
+function openAlgoPanel(){
+ const q=D.openalgo
+ if(!q?.rows?.length)return box('OpenAlgo · '+esc(q?.status||'Off'),'<p>For optional quotes, start your own OpenAlgo instance and run <code>OpenAlgo.cmd</code> on port 8766. Public mode works without it. Broker quotes stay out of saved reports.</p>')
+ return box('OpenAlgo · '+esc(q.status),`<small>Received ${dt(q.received)} IST locally. Exchange timestamps unavailable.</small>`+
+ table(['Symbol','Last','Bid','Ask','Spread bp','Change','Volume'],q.rows.map(r=>[esc(r.symbol),money(r.ltp),money(r.bid),money(r.ask),r.ask&&r.bid&&r.ask>=r.bid?n(20000*(r.ask-r.bid)/(r.ask+r.bid)):'—',pct(r.change),n(r.volume)]))+
+ (q.missing.length?notice('Missing quotes · '+q.missing.map(esc).join(', ')):'')+'<p>Quotes are for comparison only. They cannot trigger orders, paper trades or alerts.</p>')
+}
+function capitalPlot(a,b,first,last){
+ const lines=[[100,...a],[100,...b]]
+ const low=Math.min(...lines.flat()),high=Math.max(...lines.flat()),pad=Math.max(1,(high-low)*.06)
+ const y=v=>12+195*(high+pad-v)/(high-low+2*pad)
+ let marks=''
+ for(let j=0;j<=4;j++){
+  let p=low-pad+(high-low+2*pad)*j/4
+  marks+=`<path d="M8 ${y(p)}h690" stroke="#25364a"/><text x="709" y="${y(p)+4}">${n(p,1)}</text>`
+ }
+ marks+=`<path d="M8 ${y(100)}h690" stroke="#63788e" stroke-dasharray="3 6"/>`
+ for(let k of [1,0])marks+=`<polyline fill="none" stroke="${k?'#efbe72':'#62e5c7'}" stroke-width="2" points="${lines[k].map((v,i)=>`${(8+690*i/a.length).toFixed(2)},${y(v).toFixed(2)}`).join(' ')}"/>`
+ return `<div class="chart"><svg viewBox="0 0 785 238" role="img" aria-label="Growth of 100 compared to holding the stock">${marks}<text x="8" y="229">${esc(first)}</text><text x="698" y="229" text-anchor="end">${esc(last)}</text></svg></div>`
+}
+function comparison(){
+ const h=D.histories?.[sym],c=h?.comparison
+ if(!c||!Object.keys(c.windows).length)return notice(esc(c?.note||h?.summary||'Waiting for adjusted daily history. Run the public service for this study.'))
+ const w=c.windows[horizon]||c.windows['252']
+ const chosen=w.models[model],hold=w.models['Buy & hold'],edge=chosen.net-hold.net
+ const rules={'SMA 20 / 50':'Hold while the last 20 closes average more than the last 50.',
+ '63-day momentum':'Hold when the last close exceeds the close 63 sessions earlier.',
+ 'Mean reversion':'Enter when price closes more than 1.5 standard deviations below the 20-session mean. Exit when the close reaches that mean.'}
+ const head=`<section><div class="row"><h2>${esc(sym)} · adjusted daily prices</h2>${go(sym)}</div>
+ <p>${esc(w.first)} to ${esc(w.last)} · ${D.source==='demo'?'Fictional series':'Yahoo Finance'} · ${n(c.cost)} bp assumed round trip</p>
+ <div class="row"><div class="actions">${Object.keys(rules).map(k=>btn(k,'model',k,model===k)).join('')}</div><div class="actions">${Object.keys(c.windows).map(k=>btn(k+' sessions','horizon',k,w===c.windows[k])).join('')}</div></div><p>${rules[model]}</p></section>`
+ return head+tiles([tile('Net return',pct(chosen.net),n(chosen.count)+' closed trades'),tile('Buy & hold',pct(hold.net),'Same dates and costs'),tile('Max drawdown',n(chosen.dd)+'%','Based on daily closes'),tile('Higher costs',pct(chosen.stress),n(Math.min(9999,c.cost+20))+' bp round trip')])+
+ `<div class="cols"><section><div class="row"><h2>Growth of ₹100</h2><small><b>${esc(model)}</b> &nbsp; <span class="amber">Buy & hold</span></small></div>${capitalPlot(chosen.curve,hold.curve,w.first,w.last)}
+ <p>${Math.abs(edge)<.005?'Matched buy & hold.':(edge>0?'Ahead of':'Behind')+' buy & hold by '+n(Math.abs(edge))+' percentage points.'} The model held the stock for ${n(chosen.exposure)}% of sessions.</p></section>`+
+ box('Moving average sensitivity',`<small>Net returns · fast average down, slow across</small>`+table(['Days',...c.slow],w.grid.map((row,i)=>[c.fast[i],...row.map(v=>pct(v))]))+
+ `<p>${w.grid.flat().filter(v=>v>hold.net).length} of 9 settings beat buy & hold. These are historical comparisons. The system does not select a winner for alerts.</p>`)+`</div>`+
+ box('Compare on the same dates',table(['Model','Net','Higher cost','Drawdown','Trades','Win %','Exposed %'],arr(w.models).map(([k,m])=>[esc(k),pct(m.net),pct(m.stress),n(m.dd)+'%',m.count,n(m.win),n(m.exposure)]))+
+ '<p>Signals use completed closes. Trades fill at the following open with fractional shares, no leverage and no cash interest. All positions close at the end of this test. Costs are split equally between entry and exit. These fixed rules use the same historical sample and have no independent holdout.</p>'+
+ btn('See walk-forward tests','tab',5))+
+ box(esc(model)+' · simulated trades',table(['Entry','Exit','Adjusted entry','Adjusted exit','Net','Exit fill'],chosen.trades.map(([a,b,o,x,r,how])=>[esc(a),esc(b),money(o),money(x),pct(r),esc(how)])))
 }
 function chart(d){
  const a=d.series,top=Math.max(...a.map(b=>b[2])),lo=Math.min(...a.map(b=>b[3])),step=700/a.length,y=p=>18+220*(top-p)/(top-lo||1),vol=Math.max(1,...a.map(b=>b[5]))
@@ -29,7 +82,9 @@ function chart(d){
  s+=`<g stroke="${col}"><title>${esc(t)} · O ${n(o)} H ${n(h)} L ${n(l)} C ${n(c)} · Vol ${n(v)}</title><path d="M${x} ${y(h)}V${y(l)}"/><path stroke-width="${Math.min(14,step*.66)}" d="M${x} ${y(o)}V${y(c)+(o===c?1:0)}"/><path opacity=".45" stroke-width="${Math.min(14,step*.66)}" d="M${x} 304v-${52*v/vol}"/></g>`
  if(i%Math.ceil(a.length/7)===0)s+=`<text x="${i*step}" y="324">${esc(t)}</text>`
  })
- return `<div class="chart"><svg role="img" aria-label="Intraday candles and volume" viewBox="0 0 787 335">${s}</svg></div>`
+ const vw=vwap(a)
+ if(vwapOn&&vw.at(-1)!=null)s+=`<polyline stroke="#87b9ff" fill="none" stroke-width="2" points="${vw.map((v,i)=>v===null?'':((i+.5)*step)+','+y(v)).join(' ')}"/>`
+ return `<div class="chart"><svg role="img" aria-label="Intraday candles and volume" viewBox="0 0 787 335">${s}</svg></div><div class="row"><div class="actions">${btn('VWAP '+(vwapOn?'on':'off'),'vwap','1',vwapOn)}<small class="nse-blue">5-minute estimate · ${money(vw.at(-1))}</small></div>${go(sym)}</div><br>`
 }
 function quote(s){
  return [D.quotes?.[s],D.ticks?.[s],D.indices?.[s]].filter(x=>x?.stamp).sort((a,b)=>Date.parse(b.stamp)-Date.parse(a.stamp))[0]
@@ -56,6 +111,7 @@ function radar(d){
  ${rows.map(([s,x])=>`<div class="line row">${btn(esc(s),'sym',s,s===sym)}${spark(x.series)}${pct(x.change)}</div>`).join('')}</section></div>`
  out+=box('Breakout scanner',table(['Stock','Close','Since open','Volume ×','Efficiency','Regime','Setup','Bar close IST'],rows.map(([s,x])=>[btn(esc(s),'sym',s,s===sym),money(x.price),pct(x.change),n(x.rv),n(x.er),esc(x.trend),x.passed?`<b>${esc(x.label)}</b>`:esc(x.label),dt(x.stamp)])))
  }else out+=notice('Waiting for a continuous session. Check Connections for feed status.')
+ if(D.openalgo)out+=openAlgoPanel()
  const b=arr(D.board).length?D.board:Object.fromEntries(arr(D.quotes).filter(([s])=>!['NIFTY','BANKNIFTY','SENSEX'].includes(s)))
  out+=box('Equity tape · F&O underlyings',`<div class="row"><input id="finder" placeholder="Filter symbol" aria-label="Filter symbol" value="${esc(needle)}"><small>${arr(b).length} received · change from previous close</small></div><div id="tape">${tape(b)}</div>`)
  return out
@@ -87,6 +143,7 @@ function lab(d){
  const h=D.histories?.[sym]
  let out=box('Intraday test · '+esc(sym),`<p>Enter at the first open after a close beyond the prior 12 bars. Exit at the sixth subsequent close. Modelled round trip ${n(D.cost)} bp. ${n(d.skipped)} discontinuous sessions skipped. Overlapping observations are possible.</p>`+
  `<div class="half"><div>${report(d.groups)}</div><div>${report(d.entries,'Entry')}<p>The qualified subset needs efficiency ≥ 0.40 and at least 1.5× same-time median volume across five or more prior days. High volatility means an hourly range ≥ 0.8% of price.</p><p>Confirmation waits for one more directional close. Retests and pullbacks require a touch and directional close at the broken boundary or its midpoint with the signal close within three bars. All fill at the following open, with the same exit time. Missed fills are excluded.</p></div></div>`)
+ out=box('Daily strategy comparison',btn('Compare trend, momentum and mean reversion','tab',12))+out
  if(!h?.folds?.length)return out+notice(esc(h?.summary||'Daily history requires a public connection.'))
  return out+box('Daily walk-forward test',`<p>${n(h.count)} adjusted daily bars · ${esc(h.start)} to ${esc(h.end)} · Yahoo Finance</p>`+
  tiles([tile('Test return',pct(h.net),'Compounded'),tile('Buy & hold',pct(h.benchmark)),tile('Max drawdown',n(h.drawdown)+'%'),tile('Wins',n(h.win)+'%',n(h.n)+' trades')])+
@@ -153,7 +210,7 @@ document.addEventListener('submit',e=>{if(e.target.id==='chat-form'){e.preventDe
 function connections(){
  return tiles([tile('Candle source',esc(D.source)),tile('Kite CLI',D.kiteInstalled?'Detected':'Not found','Presence does not verify login'),tile('Angel One',esc(D.monetry?.state||'Offline'),'via Monetry'),tile('Kite alerts',D.channels?.length?esc(D.channels.join(' + ')):'Off','Separate from NSE bots')])+
  box('NSE messaging','<p>Choose Public in Configure.cmd for Telegram or WhatsApp questions and daily summaries without Kite.</p>'+btn('Open Private bots','tab',11))+
- box('Worker health',table(['Worker','Last attempt IST','Duration','Result'],arr(D.health).map(([k,v])=>[esc(k),dt(v.stamp),n(v.seconds)+'s',esc(v.status)]))+
+ openAlgoPanel()+box('Worker health',table(['Worker','Last attempt IST','Duration','Result'],arr(D.health).map(([k,v])=>[esc(k),dt(v.stamp),n(v.seconds)+'s',esc(v.status)]))+
  lines([...(D.errors||[]),...(D.context?.errors||[])])+'<p>Historical bars are checked every five minutes during regular hours. Broker quote polling and Angel ticks have independent clocks. Inspect source timestamps, especially on market holidays. Snapshot files capture one run.</p>')+
  box('Connect your accounts','<p>Use <code>KiteLogin.cmd</code> privately. Start <code>Monetry.cmd</code> and connect Angel One in <a href="http://127.0.0.1:8810/terminal.html" target="_blank" rel="noreferrer">Monetry Terminal ↗</a>. Use <code>Configure.cmd</code> to select Kite, configure alerts and optionally enable sign-in startup.</p><p>Stale and duplicate triggers are suppressed. Public, Monetry, and sample candles are ineligible for outbound alerts. No trade placement is implemented.</p>')+
  box('Delivery audit',table(['Channel / event','Status'],(D.alerts||[]).map(r=>r.map(esc)),'No delivery attempts shown. Provider acceptance does not confirm device delivery.'))
@@ -241,7 +298,7 @@ function nseHistory(x){
  const actions=x.actions||[]
  const gaps=(x.excluded||[]).filter(day=>day>=x.start&&day<=x.end)
  const errors=lines(x.errors)+(gaps.length?notice('NSE returned only non-EQ records on '+n(gaps.length)+' dates. Excluded from the chart and averages · '+gaps.slice(0,6).map(esc).join(', ')+(gaps.length>6?'…':'')):'')
- const source=`<small>nse-bhavcopy · ${esc(x.symbol)} · ${dt(x.start)} to ${dt(x.end)}</small>`
+ const source=`<div class="row"><small>nse-bhavcopy · ${esc(x.symbol)} · ${dt(x.start)} to ${dt(x.end)}</small>${go(x.symbol)}</div>`
  let out=''
  if(bars.length){
    const first=bars[0],last=bars.at(-1),volumes=bars.slice(-21,-1).map(b=>b[5]).filter(Number.isFinite)
@@ -294,15 +351,15 @@ document.addEventListener('input',e=>{
 })
 document.addEventListener('change',e=>{if(e.target.id==='nse-range')nseUI.months=Number(e.target.value)})
 function render(){
- const rows=arr(D.data)
- if(rows.length&&!D.data[sym])sym=rows[0][0]
+ const rows=tab===12&&arr(D.histories).length?arr(D.histories):arr(D.data)
+ if(rows.length&&!rows.some(([s])=>s===sym))sym=rows[0][0]
  const d=D.data?.[sym]
  $('clock').innerHTML=`<i>${D.source==='demo'?'SIMULATION':window.SNAPSHOT?'SAVED SNAPSHOT':offline?'DISCONNECTED':'LOCAL WORKER'}</i>${esc(({kite:'Kite candles',monetry:'Monetry / Yahoo · delayed',public:'Public · may be delayed',demo:'Fictional data'})[D.source]||'Starting')} <small>Scan ${dt(D.generated)} IST</small>`
  $('nav').innerHTML=tabs.map((t,i)=>btn(`<span>${String(i+1).padStart(2,'0')}</span>${t}`,'tab',i,i===tab)).join('')
- $('head').innerHTML=`<div class="row"><h1>${tabs[tab]}</h1>${[0,1,5].includes(tab)&&rows.length?`<select id="stock" aria-label="Active stock">${rows.map(([s])=>`<option ${s===sym?'selected':''}>${esc(s)}</option>`).join('')}</select>`:''}</div>`
+ $('head').innerHTML=`<div class="row"><h1>${tabs[tab]}</h1>${[0,1,5,12].includes(tab)&&rows.length?`<select id="stock" aria-label="Active stock">${rows.map(([s])=>`<option ${s===sym?'selected':''}>${esc(s)}</option>`).join('')}</select>`:''}</div>`
  $('issues').textContent=offline?'Worker unreachable. The display is frozen.':D.errors?.length?D.errors.length+' scan issues · see Connections':!window.SNAPSHOT&&D.source!=='demo'&&D.generated&&Date.now()-Date.parse(D.generated)>360000?'Last scan is older than six minutes. Check timestamps.':''
  let positions=[...document.querySelectorAll('.scroll,.chart')].map(x=>[x.scrollTop,x.scrollLeft])
- let fn=[radar,structure,options,globalView,news,lab,paperView,journalView,notes,connections,nseView,botsView][tab]
+ let fn=[radar,structure,options,globalView,news,lab,paperView,journalView,notes,connections,nseView,botsView,comparison][tab]
  $('area').innerHTML=!d&&[1,5].includes(tab)?notice('No five-minute bars available. Check Connections.'):fn(d)
  document.querySelectorAll('.scroll,.chart').forEach((x,i)=>{if(positions[i]){x.scrollTop=positions[i][0];x.scrollLeft=positions[i][1]}})
 }
@@ -324,6 +381,9 @@ document.addEventListener('click',e=>{
  if(b.dataset.sym)sym=b.dataset.sym
  if(b.dataset.idx)idx=b.dataset.idx
  if(b.dataset.cat)cat=b.dataset.cat
+ if(b.dataset.horizon)horizon=b.dataset.horizon
+ if(b.dataset.model)model=b.dataset.model
+ if(b.dataset.vwap)vwapOn=!vwapOn
  render()
 })
 document.addEventListener('change',e=>{if(e.target.id==='stock'){sym=e.target.value;render()}})
@@ -342,5 +402,5 @@ async function refresh(){
  busy=false
  if(!['INPUT','SELECT'].includes(document.activeElement?.tagName)||(offline&&tab!==10))render()
 }
-if(window.SNAPSHOT){if(D.nse?.research)tab=10;if(D.botExamples)tab=11;render()}
+if(window.SNAPSHOT){if(D.nse?.research)tab=10;if(D.botExamples)tab=11;if(D.histories?.RELIANCE?.comparison)tab=12;render()}
 else{refresh();setInterval(refresh,4000)}

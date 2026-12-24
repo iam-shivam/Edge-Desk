@@ -10,6 +10,13 @@ A personal, read-only Python service for comparing Indian equities, monitoring i
 4. Open **Connections** to see each worker's last attempt and result. Ctrl+C stops a manual session. **Export.cmd** creates a fresh public Snapshot.html, excluding the journal, delivery log, paper ledger and account-specific options.
 5. Use **Configure.cmd** to select your source and turn on private notifications. Read [the setup guide](automation.md) for the exact fields. Option 3 registers an optional Windows sign-in task. Option 4 removes the task.
 
+## New research tools
+
+- Select **Algo comparison** for trend, momentum, and mean-reversion simulations on matching dates. Switch the stock and choose 252 or 756 sessions. Inspect returns, closing drawdown, higher trading costs, individual simulated trades and the nine moving-average combinations.
+- **Market radar** and **Price structure** include a five-minute VWAP estimate and an external GoCharting shortcut. **NSE research** also links to the selected stock. Confirm the destination ticker before interpreting a chart.
+- For optional read-only OpenAlgo quotes, run **OpenAlgo.cmd** after starting a trusted local OpenAlgo installation. It opens a separate public-data worker on port 8766. No broker or package is required for the standard comparison.
+- See [Integration decisions and test instructions](INTEGRATIONS.md) for the eleven reviewed projects, EPAT topics, Backtrader verification and data limitations.
+
 ## Telegram and WhatsApp without a broker
 
 Open **Private bots** to preview Hinglish questions and check channel status. Alternatively, run **BotPreview.cmd** for a local chat simulation. These previews have no delivery capability. Configure a private Telegram bot or Twilio WhatsApp sender via **Configure.cmd** → 1 → Public, then start the worker and send **/help**. To get private scheduled reports, opt in during setup and send **/subscribe** in each chat. See [bot setup and commands](automation.md). The **/calls** screen is an end-of-day observation using NSE history, separate from broker-based intraday signals. No broker login is required.

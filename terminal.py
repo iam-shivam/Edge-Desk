@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qs
-import feeds, context_feed, options_flow, engine, nse_mcp, private_bots
+import feeds, context_feed, options_flow, engine, nse_mcp, private_bots, openalgo_quotes
 from research import now, ROOT, TD, executable, SYMS, request
 
 LOCK=threading.RLock()
@@ -33,9 +33,10 @@ def publish(name,fn):
         status='OK' if name!='scanner' or not value['errors'] else 'Partial' if value['data'] else 'Unavailable'
         if name=='options' and not any(x.get('ok') for x in value.values()): status='Angel login required'
         if name=='context' and value.get('errors'): status='Partial'
+        if name=='openalgo': status=value['status']
         if name in ('nse_history','nse_market') and value.get('errors'):
             status='Partial' if value.get('bars') or value.get('rows') else 'Unavailable'
-        if name=='histories' and any(not x.get('folds') for x in value.values()): status='Partial'
+        if name=='histories' and any(not x.get('folds') and not x.get('comparison') for x in value.values()): status='Partial'
         if name in ('indices','board','quotes') and not value: status='Empty response'
     except Exception as e:
         status='Unavailable · '+type(e).__name__
@@ -98,11 +99,14 @@ def run_jobs(a):
            'indices':(feeds.indices,300,1800),'monetry':(mon_status,60,300),
            'options':(option_data,90,900),'board':(feeds.monetry_board,60,900)}
     if source=='public': tasks['board']=(feeds.public_board,300,1800)
+    if a.openalgo and not demo and not a.snapshot:
+        tasks['openalgo']=(openalgo_quotes.fetch,60,900)
     if source=='kite':
         tasks['quotes']=(quotes,20,900)
         tasks.pop('board')
     if demo:
-        tasks={'context':(context_feed.demo,0,0),'options':(lambda:{s:options_flow.demo(s) for s in ('NIFTY','BANKNIFTY')},0,0)}
+        tasks={'context':(context_feed.demo,0,0),'options':(lambda:{s:options_flow.demo(s) for s in ('NIFTY','BANKNIFTY')},0,0),
+               'histories':(lambda:feeds.synthetic_history(a.cost),0,0)}
     jobs=[(scanner,300,1800)]+[(lambda k=k,f=f:publish(k,f),x,y) for k,(f,x,y) in tasks.items()]
     if a.snapshot or demo:
         with ThreadPoolExecutor(5) as pool:
@@ -197,11 +201,15 @@ def parse(args=None):
     p.add_argument('--bots',nargs='+',choices=['telegram','whatsapp'],default=[])
     p.add_argument('--updates',nargs='+',choices=['telegram','whatsapp'],default=[])
     p.add_argument('--cost',type=float,default=10)
-    p.add_argument('--port',type=int,default=8765)
+    p.add_argument('--port',type=int)
+    p.add_argument('--openalgo',action='store_true',help='Read local OpenAlgo quotes on port 5000. Defaults the dashboard to port 8766.')
     p.add_argument('--snapshot',action='store_true')
     p.add_argument('--model',default=os.getenv('EDGE_OLLAMA_MODEL',''))
     a=p.parse_args(args)
-    if not 0<=a.cost<=10000: p.error('Invalid cost')
+    if not 0<=a.cost<10000: p.error('Invalid cost')
+    if a.port is None: a.port=8766 if a.openalgo else 8765
+    if a.openalgo and (a.snapshot or a.source=='demo' or not os.getenv('EDGE_OPENALGO_KEY')):
+        p.error('OpenAlgo requires a running non-demo service and EDGE_OPENALGO_KEY')
     if a.bots and (a.snapshot or a.source=='demo'): p.error('Private bots require the running non-demo service')
     if not set(a.updates).issubset(a.bots): p.error('Each scheduled channel needs --bots')
     for ch in a.bots:
@@ -219,6 +227,7 @@ if __name__=='__main__':
     if a.snapshot:
         run_jobs(a)
         put(journal={},ledger={},alerts=[],history=[],ticks={},monetry={},ai='',channels=[],bots={})
+        STATE.pop('openalgo',None)
         if a.source!='demo': put(options={})
         target=ROOT/('Sample.html' if a.source=='demo' else 'Snapshot.html')
         if not STATE.get('data'): sys.exit('No valid candles. Existing snapshot preserved.')
