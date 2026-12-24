@@ -25,6 +25,8 @@ COPY walkforward.py experiment_store.py experiment_api.py study_audit.py ./
 COPY posttrade.py posttrade_store.py posttrade_api.py operations.css studies.js settlement.js ./
 COPY access.css access.js identity_api.py identity_store.py approval_api.py approval_store.py team_access.py ./
 
+COPY outbox.py financial_events.py observability.py operations_api.py reliability.js reliability.css ./
+
 USER 10001:10001
 EXPOSE 8787
 CMD ["python", "-B", "paper_api.py", "--host", "0.0.0.0", "--port", "8787", "--source", "demo"]

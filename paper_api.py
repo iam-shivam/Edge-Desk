@@ -27,6 +27,9 @@ import replay_api
 import experiment_api
 import posttrade_api
 import study_audit
+import observability
+import operations_api
+from outbox import Outbox, OutboxWorker
 from experiment_store import ExperimentStore, ExperimentWorker
 from posttrade_store import PostTradeStore
 import risk_engine
@@ -147,7 +150,7 @@ def monitor(store, stop):
 
 
 def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk_worker=True,
-               run_experiment_worker=True, *, team=False, workspace="default"):
+               run_experiment_worker=True, *, team=False, workspace="default", run_outbox_worker=True):
     """Use one worker and one account namespace per source. Never send orders."""
     if source not in ("demo", "public", "monetry", "kite"):
         raise ValueError("Invalid research source")
@@ -177,6 +180,9 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     studies = ExperimentStore(store.engine, source)
     study_worker = ExperimentWorker(studies)
     settlement = PostTradeStore(store.engine, source)
+    queue = Outbox(store.engine, source)
+    dispatcher = OutboxWorker(queue)
+    telemetry = observability.Telemetry()
 
     @asynccontextmanager
     async def lifespan(app):
@@ -190,8 +196,11 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         await run_in_threadpool(replays.start)
         await run_in_threadpool(studies.start)
         await run_in_threadpool(settlement.start)
+        await run_in_threadpool(queue.start)
         worker = None
         try:
+            if run_outbox_worker:
+                dispatcher.start()
             if run_risk_worker:
                 risk_worker.start()
             if run_experiment_worker:
@@ -223,9 +232,11 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             await run_in_threadpool(stream.close)
             if worker:
                 worker.join(timeout=6)
+            if run_outbox_worker:
+                await run_in_threadpool(dispatcher.stop)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.6", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.7", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.team = team
     if team:
@@ -242,6 +253,10 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     app.state.experiments = studies
     app.state.experiment_worker = study_worker
     app.state.posttrade = settlement
+    app.state.telemetry = telemetry
+    app.state.outbox = queue
+    app.state.outbox_worker = dispatcher
+    app.include_router(operations_api.router(app, store, token))
     app.include_router(experiment_api.router(studies, study_worker, replays, token))
     app.include_router(posttrade_api.router(settlement, store, token))
 
@@ -280,6 +295,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 except SQLAlchemyError:
                     return JSONResponse({"detail":"Account service is unavailable."}, status_code=503)
                 request.state.user = principal
+                if principal:
+                    observability.set_actor(principal['username'])
                 if not auth_entry:
                     sid = request.headers.get("x-edge-session")
                     if not principal or (sid is not None and sid != principal["session_id"]):
@@ -289,6 +306,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                                             status_code=403)
                     if not access.permitted(request.method, path, principal["role"]):
                         return JSONResponse({"detail":"Your role cannot perform this operation."}, status_code=403)
+        else:
+            observability.set_actor("personal")
         if request.method == "POST":
             if request.headers.get("origin") not in (None, "http://" + host):
                 return JSONResponse({"detail":"Origin denied."}, status_code=403)
@@ -309,10 +328,12 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             if request.headers.get("content-type","").split(";")[0].lower() != "application/json":
                 return JSONResponse({"detail":"Expected application/json."}, status_code=415)
             if (team or path.startswith((API, DERIV, risk_api.BASE, replay_api.BASE,
-                                         experiment_api.BASE, posttrade_api.BASE))) and not secrets.compare_digest(
+                                         experiment_api.BASE, posttrade_api.BASE, operations_api.BASE))) and not secrets.compare_digest(
                     request.headers.get("x-edge-csrf","").encode(), token.encode()):
                 return JSONResponse({"detail":"Refresh the paper desk before submitting."}, status_code=403)
         response = await call_next(request)
+        if run_outbox_worker and request.method == "POST" and path.startswith((API+"/", access.QUEUE, posttrade_api.BASE)):
+            dispatcher.wake()
         response.headers.update({
             "Cache-Control":"no-store", "X-Content-Type-Options":"nosniff",
             "Referrer-Policy":"no-referrer",
@@ -320,6 +341,9 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                                       f"connect-src 'self' ws://{host}; frame-ancestors 'none'; "
                                       "base-uri 'none'; object-src 'none'"})
         return response
+
+    # Register last so failed authentication and malformed requests also get a trace.
+    app.middleware("http")(telemetry.middleware)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):

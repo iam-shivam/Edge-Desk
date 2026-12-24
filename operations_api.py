@@ -1,0 +1,123 @@
+"""Role-protected inspection of the durable event queue and local runtime."""
+from datetime import datetime, timezone
+import time
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from observability import CONTENT_TYPE
+from paper_store import Conflict
+
+BASE = "/api/v1/ops"
+Status = Literal["pending", "processing", "retry", "dead", "delivered"]
+Key = Annotated[str, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9_-]{1,96}$")]
+EventID = Annotated[str, Path(pattern=r"^[a-f0-9]{32}$")]
+Sequence = Annotated[int, Query(ge=0, le=2**63-1)]
+
+
+class Reason(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    note: str = Field(min_length=5, max_length=200)
+
+
+def alerts(summary, telemetry, workers):
+    """Current local signals. No network calls, credentials, raw exceptions or order bodies."""
+    warnings = []
+
+    def add(message, severity="warning"):
+        warnings.append(dict(severity=severity, message=message))
+
+    counts = summary["counts"]
+    worker = summary["worker"]
+    if counts["dead"]:
+        add(f"{counts['dead']} events exhausted automatic retries. Review the recovery queue.", "critical")
+    if not worker["enabled"]:
+        add("The dispatcher is disabled. Events stay in SQL until a worker starts.")
+    elif not worker["alive"] or (worker["heartbeat"] and time.time() - worker["heartbeat"] > 45):
+        add("Dispatcher heartbeat missing. Check the worker and database connection.", "critical")
+    elif worker["last_error"]:
+        add("The dispatcher reported a processing failure. Inspect recent attempts.")
+    if counts["retry"]:
+        add(f"{counts['retry']} events are waiting for automatic retry.")
+    if summary["oldest_age"] > 60 and any(counts[k] for k in ("pending", "retry", "processing")):
+        add("An outstanding event is over a minute old. Check processing capacity.")
+    if not workers["stream"]:
+        add("A market stream thread is offline. Check the data feed.")
+    if telemetry["error_pct"] >= 5 and telemetry["window_requests"] >= 10:
+        add("At least 5% of recent HTTP requests returned server errors.", "critical")
+    if telemetry["sample_count"] >= 10 and (telemetry["p95_ms"] or 0) >= 1000:
+        add("Recent HTTP p95 latency reached one second.")
+    return warnings
+
+
+def router(app, store, token):
+    routes = APIRouter(prefix=BASE)
+    state = app.state
+    queue, telemetry = state.outbox, state.telemetry
+
+    @routes.get("/overview")
+    def overview():
+        summary = queue.overview()
+        snapshot = telemetry.snapshot()
+        threads = state.stream.threads
+        workers = dict(risk=state.risk_worker.is_alive(), experiments=state.experiment_worker.is_alive(),
+                       stream=bool(threads) and all(t.is_alive() for t in threads))
+        return dict(as_of=datetime.now(timezone.utc).isoformat(), source=store.source, storage=store.dialect,
+                    csrf=token, outbox=summary, telemetry=snapshot, workers=workers,
+                    alerts=alerts(summary, snapshot, workers))
+
+    @routes.get("/metrics")
+    def metrics():
+        summary = queue.overview()
+        gauges = dict(summary["counts"], worker_alive=int(summary["worker"]["alive"]),
+                      oldest_seconds=summary["oldest_age"])
+        for key in ("total", "indexed", "duplicates", "delivery_p95_ms"):
+            if summary.get(key) is not None:
+                gauges[key] = summary[key]
+        return Response(telemetry.prometheus(gauges), headers={"Content-Type":CONTENT_TYPE})
+
+    @routes.get("/events")
+    def events(after: Sequence = 0, before: Sequence | None = None,
+               limit: Annotated[int, Query(ge=1, le=100)] = 50, status: Status | None = None,
+               kind: Annotated[str | None, Query(pattern=r"^[a-z][a-z0-9_.]{0,63}$")] = None,
+               trace_id: Annotated[str | None, Query(pattern=r"^[a-f0-9]{32}$")] = None):
+        try:
+            return queue.list_events(after=after, before=before, limit=limit, status=status,
+                                     kind=kind, trace_id=trace_id)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @routes.get("/events/{event_id}")
+    def detail(event_id: EventID):
+        try:
+            return queue.detail(event_id)
+        except LookupError as exc:
+            raise HTTPException(404, "Event not found in this workspace.") from exc
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    def recover(action, request, event_id, body, key):
+        actor = request.state.user["username"] if state.team else "personal"
+        if not body.note.isprintable():
+            raise HTTPException(422, "Provide a single-line recovery reason.")
+        try:
+            result = action(event_id, actor, body.note, key=key)
+        except LookupError as exc:
+            raise HTTPException(404, "Event not found in this workspace.") from exc
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        state.outbox_worker.wake()
+        return result
+
+    @routes.post("/events/{event_id}/retry")
+    def retry(request: Request, event_id: EventID, body: Reason, key: Key):
+        return recover(queue.retry, request, event_id, body, key)
+
+    @routes.post("/events/{event_id}/replay")
+    def replay(request: Request, event_id: EventID, body: Reason, key: Key):
+        return recover(queue.replay, request, event_id, body, key)
+
+    return routes

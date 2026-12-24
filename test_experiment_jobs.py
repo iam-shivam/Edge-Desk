@@ -196,9 +196,12 @@ class UpgradeTests(unittest.TestCase):
         stamp = datetime(2025, 2, 14, 10, tzinfo=IST)
         book = PaperStore(engine, clock=lambda: stamp)
         upgrade = command.upgrade
-        with patch.object(command, "upgrade", side_effect=lambda cfg, rev: upgrade(cfg, "0003_replay")):
+        # The 0003 producer predates the SQL outbox. Disable publication only
+        # while seeding this legacy fixture. The real upgrade must index it.
+        with patch.object(command, "upgrade", side_effect=lambda cfg, rev: upgrade(cfg, "0003_replay")), \
+                patch("financial_events.paper"):
             book.start()
-        book.submit("before", dict(action="order", symbol="INFY", side="BUY", qty=2, kind="MARKET"))
+            book.submit("before", dict(action="order", symbol="INFY", side="BUY", qty=2, kind="MARKET"))
         before = book.read()
         archives = ReplayLibrary(engine, "demo")
         archives.start()
@@ -211,6 +214,11 @@ class UpgradeTests(unittest.TestCase):
         book.start()
         book.start()
         self.assertEqual(book.read(), before)
+        from outbox import Outbox
+        outbox = Outbox(engine, "demo")
+        outbox.start()
+        self.assertEqual(outbox.overview()["total"], 2)
+        self.assertTrue(all(e["payload"]["historical"] for e in outbox.list_events()["items"]))
         reopened = ReplayLibrary(engine, "demo")
         reopened.start()
         self.assertEqual(reopened.restore(saved["id"])["plan"], plan)

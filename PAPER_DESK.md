@@ -2,6 +2,10 @@
 
 **Paper only.** This account has fictional capital, long-only holdings, a separate order book and a double-entry ledger. No endpoint sends an order to a broker. The earlier **Paper trades** tab still shows the scanner's separate, rule-based forward tests.
 
+## Financial event delivery
+
+[Event monitoring and recovery](OPERATIONS.md) run in both Paper Desk and Team Desk. A local background worker indexes committed events. You can inspect pending deliveries, trace related changes, review system health and run a crash simulation in a temporary database. Back up existing books before the first startup.
+
 ## Team mode
 
 Run **TeamDesk.cmd** for [named accounts, role checks and financial approvals](ACCESS.md). The launcher provisions a dedicated team workspace, with SQLite by default. Personal mode remains available via **PaperDesk.cmd**. The direct limit and settlement write examples in the personal guides require an approval request in team mode.

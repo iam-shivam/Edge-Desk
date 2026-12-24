@@ -39,6 +39,10 @@ The server checks each request. The dashboard hides unavailable actions. Each ac
 
 All users can manage their own sessions and password. An administrator can disable another account, revoke sessions or change its role. Role changes and disabling revoke the affected sessions. Account administrators cannot change their own role or enabled state through this interface.
 
+### Monitoring and recovery permissions
+
+Admins, risk managers and auditors can view [financial events, delivery history and system health](OPERATIONS.md). Only admins and risk managers can request retries and replay. These actions are recorded with a reason and affect the audit index only. Analysts and traders have no access to these tabs or the corresponding API routes.
+
 ## Try a two-person review
 
 1. As the maker, open the settlement page, enter a small **paper cash adjustment** with a reason and confirm the request. Only Admin or Risk can propose an adjustment.

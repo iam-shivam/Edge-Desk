@@ -14,7 +14,8 @@ STATE={'health':{},'ticks':{},'generated':None}
 ASSETS = ("style.css", "trading.css", "streaming.css", "derivatives.css", "payoff.css",
           "quant.js", "trading.js", "streaming.js", "volatility.js", "payoff.js", "derivatives.js",
           "risk.css", "risk.js", "replay_chart.css", "replay_chart.js", "replay.css", "replay.js",
-          "operations.css", "studies.js", "settlement.js", "access.css", "access.js", "app.js")
+          "operations.css", "studies.js", "settlement.js", "access.css", "access.js",
+          "reliability.css", "reliability.js", "app.js")
 def put(**kwargs):
     with LOCK: STATE.update(kwargs)
 

@@ -84,3 +84,9 @@ migrations/versions/**
 !approval_api.py
 !approval_store.py
 !team_access.py
+!outbox.py
+!observability.py
+!financial_events.py
+!operations_api.py
+!reliability.js
+!reliability.css

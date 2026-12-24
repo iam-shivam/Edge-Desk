@@ -11,6 +11,7 @@ const accessDesk=(()=>{
   trade:['admin','trader'],halt:['admin','trader','risk'],resume:['admin','risk'],
   risk:['admin','risk'],research:['admin','risk','trader','analyst'],settle:['admin','risk','trader'],
   audit:['admin','risk'],approve:['admin','risk'],users:['admin'],history:['admin','auditor'],
+  monitor:['admin','risk','auditor'],recover:['admin','risk'],
   book:['admin','trader','risk','auditor']
  }
  function can(permission){

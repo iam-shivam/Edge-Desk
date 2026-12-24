@@ -2,6 +2,12 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Financial events and observability
+
+Start **PaperDesk.cmd** or **TeamDesk.cmd**. The [Event monitor](http://127.0.0.1:8787/#events) links a paper posting to its approval and delivery history. In the [Recovery centre](http://127.0.0.1:8787/#recovery) you can retry failed deliveries and verify a completed event without placing another order. [System health](http://127.0.0.1:8787/#health) shows request latency, traces, queue depth and alerts.
+
+The financial queue and audit index use the same SQLite or PostgreSQL database as the paper book. Docker and Redis remain optional. Stop the server and back up any existing database before upgrading. The first startup imports prior journal history. [Run the recovery drill](OPERATIONS.md) to see a worker stop between committing an audit entry and acknowledging delivery.
+
 ## Team sign-in and financial approvals
 
 Run **TeamDesk.cmd** for a separate paper workspace with named accounts. On first launch, create the administrator privately in the terminal. Open [Access](http://127.0.0.1:8787/#access) to add another reviewer. Use [Approvals](http://127.0.0.1:8787/#approvals) to review paper limits, settlement batches, calendar changes, corporate actions and cash adjustments. A second authorized account must approve each change before it takes effect.

@@ -20,6 +20,9 @@ if errorlevel 1 goto error
 if errorlevel 1 goto error
 copy /y requirements.txt ".venv\paper-requirements.txt" >nul
 :launch
+echo Event monitor: http://127.0.0.1:8787/#events
+echo Recovery centre: http://127.0.0.1:8787/#recovery
+echo System health: http://127.0.0.1:8787/#health
 if /i "%~1"=="team" goto team
 echo Starting the local simulator. No real orders.
 echo Backtesting: http://127.0.0.1:8787/#backtest

@@ -16,6 +16,7 @@ ALL = frozenset(("admin", "trader", "risk", "analyst", "auditor"))
 BOOK = ALL - {"analyst"}
 RESEARCH = ALL - {"auditor"}
 CONTROL = frozenset(("admin", "risk"))
+MONITOR = CONTROL | {"auditor"}
 TRADE = frozenset(("admin", "trader"))
 SETTLE = CONTROL | {"trader"}
 PROTECTED = frozenset((
@@ -24,6 +25,8 @@ PROTECTED = frozenset((
 ))
 # Explicit allow lists. Registering a new route alone does not make it available.
 READ = {
+    "/api/v1/ops/overview": MONITOR, "/api/v1/ops/metrics": MONITOR,
+    "/api/v1/ops/events": MONITOR,
     "/api/state": ALL, "/api/health": ALL, "/api/nse": ALL,
     "/api/v1/paper": BOOK, "/api/v1/paper/reconcile": BOOK,
     "/api/v1/posttrade": BOOK, "/api/v1/stream": BOOK, QUEUE: BOOK,
@@ -47,12 +50,16 @@ WRITE = {
 
 def permitted(method, path, role):
     if method == "GET":
+        if re.fullmatch(r"/api/v1/ops/events/[0-9a-f]{32}", path):
+            return role in MONITOR
         if re.fullmatch(r"/api/v1/experiments/[0-9]+(/audit)?", path):
             return role in ALL
         if re.fullmatch(r"/api/v1/risk/portfolios/[0-9]+", path):
             return role in BOOK
         return role in READ.get(path, ())
     if method == "POST":
+        if re.fullmatch(r"/api/v1/ops/events/[0-9a-f]{32}/(retry|replay)", path):
+            return role in CONTROL
         if re.fullmatch(AUTH + r"/users/[0-9]+", path):
             return role == "admin"
         if re.fullmatch(QUEUE + r"/[0-9]+/(approve|reject)", path):

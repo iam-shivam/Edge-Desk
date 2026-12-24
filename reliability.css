@@ -1,0 +1,103 @@
+/* Event inspection and operations. Responsive grids collapse before tables narrow. */
+.rl{min-width:0;--rl-blue:#8ebeff;--rl-green:var(--a)}
+.rl .ops-top>div{max-width:100%}
+.rl[aria-busy] button{cursor:progress}
+.rl .rl-title{margin-bottom:15px}
+.rl .rl-grid,.rl .rl-pair{display:grid;gap:16px;grid-template-columns:minmax(325px,1fr) minmax(0,1.46fr);align-items:start}
+.rl .rl-pair{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.rl .rl-grid,.rl .rl-pair{margin-bottom:16px}
+.rl .rl-grid>section,.rl .rl-pair>section{margin:0}
+.rl .ops-badge{white-space:normal}
+.rl .rl-volume{padding:16px}
+.rl .rl-volume .actions{gap:5px}
+.rl .rl-volume button{display:flex;align-items:center;padding:5px 8px;background:transparent;border-color:transparent}
+.rl .rl-volume button:hover,.rl .rl-volume button.active{border-color:#33596a;background:#142934;color:#b3d8ff}
+.rl .rl-volume button strong{margin-left:7px}
+.rl .rl-rail{height:9px;display:flex;gap:2px;background:#1b2a3c;border-radius:6px;overflow:hidden;margin-bottom:12px}
+.rl .rl-rail span{min-width:3px}
+.rl .rl-key{height:9px;width:9px;display:inline-block;border-radius:3px;margin-right:6px}
+.rl .rl-ok,.rl .rl-delivered{background:var(--rl-green)}
+.rl .rl-processing{background:var(--rl-blue)}
+.rl .rl-pending{background:#8395b6}
+.rl .rl-retry{background:var(--amber)}
+.rl .rl-dead{background:var(--r)}
+#rel-filters{display:grid;grid-template-columns:minmax(140px,1fr) minmax(195px,1.3fr) minmax(175px,2fr) auto;gap:10px;align-items:end;margin-bottom:17px}
+#rel-filters>label,#rel-filters>.actions,#rel-trace>label,#rel-trace>.actions{margin:0}
+#rel-filters select,#rel-filters input{height:37px;min-width:0;width:100%}
+#rel-filters [name=trace_id],#rel-trace input,.rl .rl-code{font:12px/1.5 Consolas,monospace;letter-spacing:.02em}
+#rel-events{display:grid;gap:7px;max-height:520px;overflow:auto;scrollbar-width:thin}
+#rel-events+.actions{margin-top:12px}
+#rel-events button{text-align:left;padding:12px;background:#0b1522}
+#rel-events button.active,#rel-events button:hover{background:#16303a;border-color:#38836d}
+#rel-events button.active{box-shadow:inset 3px 0 var(--a)}
+#rel-events button>span{display:flex;justify-content:space-between;gap:4px;align-items:center;flex-wrap:wrap}
+#rel-events small{display:block;margin-top:5px;color:#acc0d4}
+#rel-events strong{font-size:13px}
+.rl .rl-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--border);margin:14px 0 0}
+.rl .rl-facts>div{padding:11px 7px 11px 0;border-bottom:1px solid var(--border)}
+.rl .rl-facts dt,.rl .rl-ids small{color:#a0b5cb;font-size:12px}
+.rl .rl-facts dd{margin:3px 0 0;font-weight:500}
+.rl .rl-ids{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:4px 12px;margin:14px 0}
+.rl .rl-ids code,.rl .rl-trace-ref code{user-select:all;font-size:12px;overflow-wrap:anywhere}
+.rl .rl-intervene,.rl .rl-review{margin-top:15px}
+.rl .rl-recovery{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.rl .rl-recovery>div:first-child{flex:1 1 290px}
+.rl .rl-recovery h2{margin:10px 0 4px;font-size:18px}
+.rl .rl-recovery p{margin:0}
+.rl .rl-history{padding:0;margin:0;list-style:none}
+.rl .rl-history li{padding:12px 0;border-top:1px solid var(--border)}
+.rl .rl-history li p{margin:5px 0 0}
+#rel-action{border-top:1px solid var(--border)}
+#rel-action input{font-size:14px}
+#rel-confirm:not(:empty){margin-top:15px}
+.rl .rl-cash{color:var(--mute);font-size:12px;margin-top:4px}
+.rl .rl-poll{display:flex;align-items:center;gap:5px;cursor:pointer}
+.rl .rl-poll input{accent-color:var(--a);margin:0}
+.rl .rl-scale{position:relative;padding-left:36px;margin:21px 0 0}
+.rl .rl-scale>small{position:absolute;left:0;font-size:11px}
+.rl .rl-scale>small:first-child{top:-7px}
+.rl .rl-scale>small:last-child{bottom:-7px}
+.rl .rl-bars{height:129px;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:7px;border-block:1px solid var(--border);background:linear-gradient(transparent 49.5%,var(--border) 50%,transparent 50.5%)}
+.rl .rl-bars>div{display:flex;flex-direction:column-reverse;gap:0;justify-content:flex-start;position:relative}
+.rl .rl-bars>div span{min-height:2px}
+.rl .rl-bars>div span:last-child{border-radius:4px 4px 0 0}
+.rl .rl-bars>div:hover,.rl .rl-bars>div:focus-visible{outline:1px dashed var(--rl-blue);outline-offset:2px}
+.rl .rl-axis{margin:6px 0 13px 36px}
+.rl .rl-meter{display:grid;grid-template-columns:40px minmax(0,1fr) 95px;align-items:center;gap:8px;font-size:13px;margin:19px 0;color:#c0cfe2}
+.rl .rl-meter strong{text-align:right;color:#e1eeff}
+.rl .rl-meter>span{height:8px;border-radius:5px;background:#20344b;overflow:hidden}
+.rl .rl-meter>span span{display:block;height:100%;background:var(--rl-blue);border-radius:5px}
+.rl .rl-workers{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.rl .rl-workers>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;font-size:13px;padding:9px 11px;background:#0b1624;border-radius:7px}
+.rl .rl-alert{display:flex;gap:10px;align-items:baseline;padding:6px 0;font-size:13px}
+.rl .rl-alert span:last-child{min-width:0}
+.rl .rl-alert .ops-badge{flex-shrink:0}
+.rl .rl-facts+a{display:inline-block;margin-top:14px;font-size:13px}
+#rel-trace{align-items:end;margin:6px 0 16px}
+#rel-trace>label{flex:1 1 270px}
+.rl .rl-code{color:#b7d8ff}
+.rl .rl-trace-ref{margin:14px 0}
+.rl .scroll+small{display:block;margin-top:14px}
+.rl td:nth-child(2),.rl th:nth-child(2){text-align:left}
+#rel-explorer,#rel-detail{scroll-margin-top:20px}
+@media(max-width:960px){
+ #rel-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rl .rl-workers{grid-template-columns:1fr}
+}
+@media(max-width:860px){
+ .rl .rl-grid,.rl .rl-pair{grid-template-columns:minmax(0,1fr);gap:12px}
+ #rel-events{max-height:275px}
+ .rl .rl-workers{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:550px){
+ .rl button{font-size:12px;padding:8px 9px}
+ .rl .rl-workers{grid-template-columns:1fr}
+ .rl .rl-volume{padding:10px}
+ .rl .rl-volume .actions{gap:3px}
+ .rl .rl-volume button{font-size:11px;padding:5px 6px}
+ .rl .rl-bars{gap:4px}
+ .rl .rl-ids{grid-template-columns:minmax(0,1fr)}
+ #rel-filters>label:nth-child(3),#rel-filters>.actions{grid-column:1/-1}
+ #rel-filters select,#rel-filters input{font-size:12px;padding:6px 7px}
+ .rl .rl-meter{grid-template-columns:35px minmax(0,1fr) 81px}
+}

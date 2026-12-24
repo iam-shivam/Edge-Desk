@@ -9,6 +9,7 @@ from alembic import command as migrations
 from alembic.config import Config
 from sqlalchemy import MetaData, Table, URL, create_engine, select, text
 
+import financial_events
 import oms_core
 import paper_seed
 from research import now, IST, ROOT
@@ -45,6 +46,11 @@ def transaction(engine, write=True):
             # Request the write lock before reading available funds.
             db.exec_driver_sql("PRAGMA foreign_keys=ON")
             db.exec_driver_sql("BEGIN IMMEDIATE" if write else "BEGIN")
+        elif write:
+            # PostgreSQL otherwise begins lazily on the first statement.
+            # A publisher may be that first statement and requires an active
+            # transaction. Read paths can still choose isolation before use.
+            db.begin()
         try:
             yield db
             db.commit()
@@ -117,6 +123,7 @@ class PaperStore:
         if entries:
             db.execute(self.postings.insert(), [dict(row, account=self.source, revision=revision)
                                                 for row in entries])
+        financial_events.paper(db, self.source, revision, key, at, cmd, receipt, accepted, entries)
 
     def _row(self, db, locked):
         stmt = select(self.accounts).where(self.accounts.c.account == self.source)

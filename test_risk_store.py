@@ -249,11 +249,13 @@ class MigrationTests(unittest.TestCase):
                 # exactly the Alembic revision shipped before the risk lab.
                 old = PaperStore(engine)
                 upgrade = alembic.command.upgrade
+                # Simulate the original writer only for these 0001 records.
                 with patch("paper_store.migrations.upgrade",
-                           side_effect=lambda cfg, target: upgrade(cfg, "0001_paper")):
+                           side_effect=lambda cfg, target: upgrade(cfg, "0001_paper")), \
+                        patch("financial_events.paper"):
                     old.start()
-                buy = dict(action="order", symbol="INFY", side="BUY", kind="MARKET", qty=2)
-                self.assertTrue(old.submit("prior-fill", buy)["accepted"])
+                    buy = dict(action="order", symbol="INFY", side="BUY", kind="MARKET", qty=2)
+                    self.assertTrue(old.submit("prior-fill", buy)["accepted"])
                 before = old.read()
                 audit = old.reconcile()
                 self.assertTrue(audit["ok"])
@@ -267,6 +269,11 @@ class MigrationTests(unittest.TestCase):
                 self.assertTrue(new.submit("prior-fill", buy)["replayed"])
                 self.assertEqual(new.read(), before)
                 self.assertEqual(new.reconcile(), audit)
+                from outbox import Outbox
+                events = Outbox(engine, new.source)
+                events.start()
+                self.assertEqual(events.overview()["total"], 2)
+                self.assertTrue(events.list_events()["items"][0]["payload"]["historical"])
             finally:
                 engine.dispose()
 

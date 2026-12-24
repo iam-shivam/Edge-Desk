@@ -11,6 +11,7 @@ import re
 
 from sqlalchemy import MetaData, Table, select
 
+import financial_events
 from paper_store import Conflict, transaction
 from research import IST
 
@@ -97,7 +98,9 @@ class _Journal:
                    actor_id=actor_id, request_key=key, fingerprint=fingerprint, event=event)
         row["digest"] = _seal(self.previous, row)
         db.execute(self.table.insert().values(**row))
-        return dict(item=self._apply(row), replayed=False)
+        item = self._apply(row)
+        financial_events.approval(db, row, item['operation'])
+        return dict(item=item, replayed=False)
 
 
 class ApprovalStore:

@@ -7,6 +7,7 @@ from threading import Event, Thread
 
 from sqlalchemy import MetaData, Table, select
 
+import financial_events
 import paper_store
 import posttrade
 from research import IST
@@ -156,6 +157,7 @@ class PostTradeStore:
             db.execute(self.log.insert().values(account=self.source, version=event["version"],
                        revision=paper["revision"], request_key=key, fingerprint=fingerprint,
                        digest=digest, event=event))
+            financial_events.settlement(db, self.source, key, event)
         if scheduled:
             return True
         return dict(result, replayed=False, receipt=event, statement=statement,
