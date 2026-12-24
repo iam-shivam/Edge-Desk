@@ -2,6 +2,12 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Portfolio risk · versions and background jobs
+
+Start **PaperDesk.cmd** and open [Portfolio risk](http://127.0.0.1:8787/#risk). Save a simulated equity portfolio, snapshot filled Paper Desk holdings or transfer positions from the Derivatives lab payoff builder. Reprice scenarios, inspect position contributions and net Greeks, and compare portfolio versions. Equity reports include historical VaR, expected shortfall and drawdown when all 253 closes are available.
+
+The worker keeps its jobs in SQLite by default. PostgreSQL is supported. Docker and Redis are optional. **Jobs** displays work in progress, retries, lease recoveries and failed jobs. See [risk methodology, local API and crash recovery demo](RISK.md). **Sample.html** offers an offline preview with fictional equity and options reports.
+
 ## Derivatives lab · options and volatility
 
 Start **PaperDesk.cmd** and open [Derivatives lab](http://127.0.0.1:8787/#derivatives). Explore a fictional NIFTY or BANKNIFTY chain, select a premium to inspect five Greeks, click through an IV surface and build a strategy with up to six legs. Compare rolling volatility, EWMA and GARCH forecasts for the six stocks in Quant lab. No Docker, Redis or broker session is needed for the demo.

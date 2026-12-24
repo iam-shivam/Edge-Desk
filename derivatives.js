@@ -175,7 +175,7 @@ function derivativesView(){
  const {data:d,chain}=s
  const warning=dx.source==='broker'?notice('Nearest expiry only. Fetch time is shown because trade timestamps are unavailable. Last prices can be stale or asynchronous. Rate and yield are illustrative.'):''
  let panel
- if(dx.view==='Strategy payoff')panel=payoffView(chain,d.spot,[dx.source,d.symbol,chain.expiry,dx.source==='upload'?dx.version:0].join('|'))
+ if(dx.view==='Strategy payoff')panel=payoffView(chain,d.spot,[dx.source,d.symbol,chain.expiry,dx.source==='upload'?dx.version:0].join('|'),d)
  else if(dx.view==='Calculator')panel=dxWhatIf(s)
  else if(dx.view==='IV surface')panel=dxSurface(s)
  else panel=dxPanel(s)

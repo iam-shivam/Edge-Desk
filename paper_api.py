@@ -20,6 +20,9 @@ import uvicorn
 
 import terminal
 import derivatives
+import risk_api
+import risk_engine
+from risk_store import RiskStore, RiskWorker
 import statement_check
 from live_stream import LiveStream
 from paper_seed import paise
@@ -135,7 +138,7 @@ def monitor(store, stop):
         stop.wait(5)
 
 
-def create_app(source="demo", store=None, run_dashboard=True, bus=None):
+def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk_worker=True):
     """Use one worker and one account namespace per source. Never send orders."""
     if source not in ("demo", "public", "monetry", "kite"):
         raise ValueError("Invalid research source")
@@ -146,12 +149,17 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None):
     token = secrets.token_urlsafe(32)
     stop = threading.Event()
     stream = LiveStream(store, bus=bus)
+    risks = RiskStore(store.engine, source)
+    risk_worker = RiskWorker(risks, risk_engine.calculate)
 
     @asynccontextmanager
     async def lifespan(app):
         await run_in_threadpool(store.start)
+        await run_in_threadpool(risks.start)
         worker = None
         try:
+            if run_risk_worker:
+                risk_worker.start()
             stream.start(enable_feeds=run_dashboard)
             if run_dashboard:
                 args = terminal.parse(["--source", source])
@@ -166,14 +174,19 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None):
             yield
         finally:
             stop.set()
+            if run_risk_worker:
+                await run_in_threadpool(risk_worker.close)
             await run_in_threadpool(stream.close)
             if worker:
                 worker.join(timeout=6)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.2", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.3", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.stream = stream
+    app.state.risks = risks
+    app.state.risk_worker = risk_worker
+    app.include_router(risk_api.router(store, risks, risk_worker, token))
 
     @app.middleware("http")
     async def local_only(request, call_next):
@@ -187,13 +200,15 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None):
                 return JSONResponse({"detail":"Origin denied."}, status_code=403)
             length = request.headers.get("content-length", "")
             limit = 32768 if request.url.path == API+"/statement" else 4096
+            if request.url.path == risk_api.BASE+"/portfolios":
+                limit = 16384
             if request.url.path == DERIV+"/chain":
                 limit = 98304
             if not length.isdecimal() or len(length)>5 or int(length) > limit:
                 return JSONResponse({"detail":"Use a small JSON request."}, status_code=413)
             if request.headers.get("content-type","").split(";")[0].lower() != "application/json":
                 return JSONResponse({"detail":"Expected application/json."}, status_code=415)
-            if request.url.path.startswith((API, DERIV)) and not secrets.compare_digest(
+            if request.url.path.startswith((API, DERIV, risk_api.BASE)) and not secrets.compare_digest(
                     request.headers.get("x-edge-csrf","").encode(), token.encode()):
                 return JSONResponse({"detail":"Refresh the paper desk before submitting."}, status_code=403)
         response = await call_next(request)

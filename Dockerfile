@@ -19,6 +19,7 @@ COPY options_flow.py context_feed.py experiments.py ./
 COPY quant_lab.py pairs_lab.py portfolio_lab.py risk_paths.py ./
 COPY index.html app.js style.css quant.js trading.js trading.css ./
 COPY derivatives.py option_math.py vol_models.py volatility.js derivatives.js derivatives.css payoff.js payoff.css ./
+COPY risk_api.py risk_engine.py risk_store.py risk_examples.py risk.js risk.css ./
 
 USER 10001:10001
 EXPOSE 8787

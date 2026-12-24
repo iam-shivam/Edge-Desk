@@ -2,6 +2,10 @@
 
 **Paper only.** This account has fictional capital, long-only holdings, a separate order book and a double-entry ledger. No endpoint sends an order to a broker. The earlier **Paper trades** tab still shows the scanner's separate, rule-based forward tests.
 
+## Portfolio reports
+
+After a simulated fill, choose **Review holdings in Portfolio risk** to save a separate, versioned risk report. The worker processes saved snapshots without changing the ledger or placing orders. The [risk guide](RISK.md) covers the additive database migration, historical loss estimates and retry controls. Back up an existing database before upgrading.
+
 ## Start on Windows
 
 1. Open **PaperDesk.cmd**. Python 3.11 or newer must be on PATH. The launcher uses a project-local virtual environment. A new installation needs internet access for the Python packages. It does not install Docker, PostgreSQL, a Windows service or a scheduled task.

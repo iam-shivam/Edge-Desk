@@ -50,6 +50,12 @@ def build(series, cost, symbols):
                   end=dates[-1] if dates else None)
     if skipped and dates and skipped[-1] > dates[-1]:
         errors.append(f"Incomplete latest data through {skipped[-1]}. Studies end at {dates[-1]}.")
+    # Retain one spare close for valuations before today's close. Do not
+    # bridge known holes in the shared calendar when creating risk inputs.
+    if len(dates) >= 253 and not any(day > dates[-253] for day in skipped):
+        size = 254 if len(dates) > 253 and not any(day > dates[-254] for day in skipped) else 253
+        result["risk_history"] = dict(dates=dates[-size:],
+                                      prices={s: values[-size:] for s, values in prices.items()})
 
     def ready(name, size):
         if len(dates) < size:

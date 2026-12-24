@@ -78,7 +78,7 @@ const payoffView = (() => {
  const sign=x=>x<0?'down':x>0?'up':'muted'
  const breaks=zeros=>zeros.map(([lo,hi])=>lo===hi?n(lo,4):hi===Infinity?`≥ ${n(lo,4)}`:`${n(lo,4)} – ${n(hi,4)}`).join(' · ')||'None'
  const root='payoff-builder'
- let key,spot,rows=[],choices={},legs=[],cost=0,multiplier=1,scenario,plot,preset
+ let key,spot,rows=[],choices={},legs=[],cost=0,multiplier=1,scenario,plot,preset,context
  function chart(model){
   const level=[spot,...model.strikes,...model.zeros.flat().filter(Number.isFinite)]
   const pad=Math.max(spot*0.015,(Math.max(...level)-Math.min(...level))*0.2)
@@ -192,7 +192,9 @@ const payoffView = (() => {
     <div class="actions">${number('Units per quantity',multiplier,'multiplier')}${number('Total costs ₹',cost,'cost')}</div>
    </div>
    <p>One expiry, up to six legs. Premiums stay fixed until you edit them, change contracts or use chain prices. Set units to the contract lot size for lot-based quantities. Costs apply once to the whole position.</p>`
-  return box('Strategy builder',fields)+`<div id="payoff-results">${results()}</div>`
+  const next=context&&typeof riskDesk!=='undefined'&&riskDesk.enabled()?
+    '<button type="button" data-po-action="risk">Review in Portfolio risk →</button><p class="amber" id="po-transfer" role="status"></p>':''
+  return box('Strategy builder',fields+next)+`<div id="payoff-results">${results()}</div>`
  }
  function refreshBuilder(){
   $(root).innerHTML=controls()
@@ -204,6 +206,21 @@ const payoffView = (() => {
   e.preventDefault()
   if(b.disabled) return
   const {poPreset,poAction}=b.dataset
+  if(poAction==='risk'){
+   try{
+    analyse(legs,multiplier,cost)
+    const d=context.snapshot
+    const positions=legs.map(l=>{
+     const iv=quote(l)?.iv
+     if(!Number.isFinite(iv)||iv<=0)throw Error('Choose a quoted strike with a reliable IV for every leg.')
+     return {symbol:d.symbol,kind:l.type.toUpperCase(),spot,strike:l.strike,units:signedUnits(l,multiplier),
+       entry:l.premium,expiry:context.expiry,iv,rate:d.rate,dividend:d.dividend}
+    })
+    riskDesk.strategy({name:d.symbol+' '+(preset||'strategy'),origin:'strategy',as_of:d.as_of,
+      quote_source:d.source,positions,costs:cost,cash:0})
+   }catch(err){$('po-transfer').textContent=err.message}
+   return
+  }
   if(poPreset && choices[poPreset]) choose(poPreset)
   else {
    preset=null
@@ -245,7 +262,8 @@ const payoffView = (() => {
   document.addEventListener('input',handleInput,true)
   document.addEventListener('change',handleChange,true)
  }
- return function payoffView(chain,currentSpot,contextKey){
+ return function payoffView(chain,currentSpot,contextKey,snapshot=null){
+  context=snapshot?{snapshot,expiry:chain.expiry}:null
   spot=currentSpot
   rows=(chain?.rows||[]).filter(r=>price(r.strike)&&r.strike>0).sort((a,b)=>a.strike-b.strike)
   if(!rows.length || !price(spot)||!spot) return notice('Choose a chain with a positive spot and at least one strike to build a payoff.')

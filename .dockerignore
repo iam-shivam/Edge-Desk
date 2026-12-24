@@ -53,3 +53,9 @@ migrations/versions/**
 !derivatives.css
 !payoff.js
 !payoff.css
+!risk_engine.py
+!risk_store.py
+!risk_examples.py
+!risk_api.py
+!risk.js
+!risk.css

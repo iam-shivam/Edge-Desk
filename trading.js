@@ -185,7 +185,9 @@ function view(){
  const a=d.account
  initSymbols(a)
  const manual=!window.SNAPSHOT&&d.feed==='simulated'
- return `<div class="pd">${banner(d)}${balances(a)}<div class="half">${window.SNAPSHOT?quotes(a):ticket(a)}${risk(a)}</div>
+ const review=!window.SNAPSHOT&&document.body.dataset.paperDesk&&a.positions.length?
+  '<div class="actions"><button data-risk-paper>Review holdings in Portfolio risk →</button></div><br>':''
+ return `<div class="pd">${banner(d)}${balances(a)}${review}<div class="half">${window.SNAPSHOT?quotes(a):ticket(a)}${risk(a)}</div>
   ${manual?simulator(a):''}${orderBook(a)}${holdings(a)}${ledger(a)}
   ${window.SNAPSHOT?'':quotes(a)}</div>`
 }

@@ -6,12 +6,14 @@ from pathlib import Path
 from urllib.parse import parse_qs
 import feeds, context_feed, options_flow, engine, nse_mcp, private_bots, openalgo_quotes
 import derivatives
+import risk_examples
 from research import now, ROOT, TD, executable, SYMS, request
 
 LOCK=threading.RLock()
 STATE={'health':{},'ticks':{},'generated':None}
 ASSETS = ("style.css", "trading.css", "streaming.css", "derivatives.css", "payoff.css",
-          "quant.js", "trading.js", "streaming.js", "volatility.js", "payoff.js", "derivatives.js", "app.js")
+          "quant.js", "trading.js", "streaming.js", "volatility.js", "payoff.js", "derivatives.js",
+          "risk.css", "risk.js", "app.js")
 def put(**kwargs):
     with LOCK: STATE.update(kwargs)
 
@@ -91,7 +93,7 @@ def ticker(observer=None):
 def run_jobs(a):
     source=a.source
     demo=source=='demo'
-    put(derivativeExamples=derivatives.examples())
+    put(derivativeExamples=derivatives.examples(),riskExamples=risk_examples.examples())
     put(source=source,cost=a.cost,channels=a.notify,kiteInstalled=bool(shutil.which(executable()) or Path(executable()).is_file()))
     def scanner():
         result=publish('scanner',lambda:engine.scan(source,a.cost,a.notify))
@@ -150,7 +152,7 @@ def page(snapshot=False):
     if snapshot:
         import paper_seed, market_pipe
         put(paperExample=paper_seed.example(),streamExample=market_pipe.example(),
-            derivativeExamples=derivatives.examples())
+            derivativeExamples=derivatives.examples(),riskExamples=risk_examples.examples())
         for asset in ASSETS:
             code=(ROOT/asset).read_text(encoding='utf8')
             if asset.endswith('.css'):

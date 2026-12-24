@@ -17,6 +17,8 @@ python -B paper_api.py --source demo
 4. In **Volatility models**, pick an equity. Compare each next-session forecast with the performance of the same method over the 63 previous sessions. A favourable score on that window cannot establish a durable advantage.
 5. In **Calculator**, change IV or yield and reprice a single long option. Switch to **IV from premium** to invert a price. Calculations here have no effect on the other views.
 
+Select **Review in Portfolio risk** in the strategy builder to transfer your draft to [Portfolio risk](RISK.md). Only **Save & calculate** persists the selected leg assumptions and entry prices, including any leg values derived from a private CSV. Reloading clears the original import from the browser. Saved portfolio versions remain in your local database.
+
 ## Three independent quote sources
 
 - **Synthetic example** uses reproducible fictional premiums, 17 strikes and five maturities per index. The generator prices a hypothetical skew and term curve and rounds premiums to paise before reinverting. The dates, strikes, levels and rate assumptions are examples. They do not establish which contracts the exchange lists. Both saved HTML reports include these fictional chains, including the report with public equity histories.
