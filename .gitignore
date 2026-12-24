@@ -1,0 +1,36 @@
+# Local settings, downloaded tools and authentication material
+local/
+tools/
+.env
+.env.*
+!.env.example
+*.[xX][mM][lL]
+config.json
+credentials*.json
+secrets*.json
+*.key
+*.pem
+*.pfx
+
+# Generated reports, account history and SQLite sidecars
+Snapshot.html
+Market.html
+Demo.html
+!index.html
+journal.csv
+*.sqlite*
+*.db
+*.db-*
+*.log
+*.tmp
+*.zip
+
+# Python environments and local caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.DS_Store
+Thumbs.db

@@ -1,0 +1,79 @@
+# Edge Desk | Indian market research
+
+A personal, read-only Python service for comparing Indian equities, monitoring index options and recording simulated trades. It has no order endpoint. Alerts report a pattern in completed prices. There is no promise of profitable performance.
+
+## Start in two minutes
+
+1. Clone the repository or extract the ZIP into a private, trusted folder. Use Python 3.11 or newer on PATH. The core service uses only the standard library. Git is needed for the optional Monetry installation.
+2. Open **Sample.html** for a fictional demonstration with option chains. Run **Export.cmd** to generate **Snapshot.html** locally with public market data and bot examples. Both reports are frozen. **index.html** is a server template.
+3. Double-click **Start.cmd**. Open [the dashboard](http://127.0.0.1:8765/) and wait for the first scan. Alternatively, run `python -B terminal.py --source public`. Do not run multiple workers against the same data directory.
+4. Open **Connections** to see each worker's last attempt and result. Ctrl+C stops a manual session. **Export.cmd** creates a fresh public Snapshot.html, excluding the journal, delivery log, paper ledger and account-specific options.
+5. Use **Configure.cmd** to select your source and turn on private notifications. Read [the setup guide](automation.md) for the exact fields. Option 3 registers an optional Windows sign-in task. Option 4 removes the task.
+
+## Telegram and WhatsApp without a broker
+
+Open **Private bots** to preview Hinglish questions and check channel status. Alternatively, run **BotPreview.cmd** for a local chat simulation. These previews have no delivery capability. Configure a private Telegram bot or Twilio WhatsApp sender via **Configure.cmd** → 1 → Public, then start the worker and send **/help**. To get private scheduled reports, opt in during setup and send **/subscribe** in each chat. See [bot setup and commands](automation.md). The **/calls** screen is an end-of-day observation using NSE history, separate from broker-based intraday signals. No broker login is required.
+
+## Ask NSE in English or Hinglish
+
+Open **NSE research** for RELIANCE and the latest retrieved movers. For another symbol, run **Start.cmd** and visit [Edge Desk](http://127.0.0.1:8765/). The research feature works in public, Kite and Monetry modes without a Claude account, broker connection or NSE API key. Demo mode stays offline.
+
+Try either of these questions, or enter the exact uppercase ticker in the symbol field and choose a range.
+
+- 5 saal ka data dekh kar RELIANCE ka trend, volume aur split/bonus history dikhao
+- Aaj kin stocks mein sabse bada move ho raha hai aur kyun?
+
+The local parser handles one ticker at a time or a movers question. It links matching recent filings where available. A price move alone cannot identify the cause. The form sends just the ticker and requested months to GET /api/nse. The backend queries these [official NSE MCP servers](https://www.nseindia.in/nse-mcp) using a fixed set of read-only operations.
+
+| Source | URL | Use |
+| --- | --- | --- |
+| nse-bhavcopy | https://mcp.nseindia.in/bhavcopy/cm/mcp | Daily OHLCV and corporate actions across 1, 3, 6, 12, 36 or 60 months |
+| cm-market | https://mcp.nseindia.in/cmmkt/mcp | Up to 10 gainers and 10 losers from the delayed All Securities lists, filtered for EQ |
+
+The history client follows NSE's pagination cursor in chunks of at most three months. Successful results are cached for up to one hour within the same IST date in local/nse.sqlite3. Shorter queries can reuse cached rows. A different symbol or period may require several seconds. Missing price records are never forward-filled. Only regular EQ rows are shown. Other settlement series are excluded and their missing EQ dates are flagged. The page displays the last 50 raw closes' average when available and compares the most recent volume with up to 20 earlier sessions.
+
+NSE's historical prices are unadjusted. Splits, bonus issues and demergers can distort comparisons. This tab is separate from the adjusted daily strategy test, paper trading and notification workers. Delayed movers refresh about every five minutes in regular hours. Check exchange timestamps, especially after the close or on holidays. Use only for personal, noncommercial information under NSE's terms. Keep real snapshots private. Use Sample.html for a fictional portfolio demonstration.
+
+## Connect both brokers
+
+- **Zerodha**. Use [the official Kite CLI](https://github.com/zerodha/kite-cli/blob/main/docs/INSTALL.md) and sign in through **KiteLogin.cmd** or `kite auth login`. The helper prefers an existing installation on PATH. Otherwise it attempts to fetch a checksum-verified Windows x64 release under tools. If Windows blocks the executable, keep security controls enabled and use an authorized installation. A detected binary alone does not establish access. Validate with `kite --json market quote NSE:INFY` in your own private terminal. [Kite CLI reference](https://github.com/zerodha/kite-cli/blob/main/docs/CLI_REFERENCE.md).
+- **Angel One**. Launch **Monetry.cmd** to start [Monetry Terminal](https://github.com/phadmahadev-ops/monetery-terminal) on [port 8810](http://127.0.0.1:8810/terminal.html). The first standalone run clones the pinned project and installs dependencies in its own virtual environment. Connect Angel One in Monetry's live-price settings. Keep that service local. Manage its credentials and session in that project. Its independent Swing Lab requires its separate history setup. Edge Desk's lab downloads its own daily history.
+- **Combined mode**. In Configure.cmd, choose 1, then 3 for Kite. You may also opt in to starting the pinned, already-installed Monetry server alongside the worker. Start with alerts off. Check that the scanner and quote workers return valid times, the Angel status reports live and the options page fills. The first option request can take a minute. The radar shows the latest available timestamp among broker and index feeds. Kite candles alone drive outbound alerts and paper entries.
+- **Messaging**. The optional --notify flag controls legacy five-minute Kite alerts. The separate --bots and --updates flags control private NSE messages. Use [the setup guide](automation.md). Never paste credentials into chat.
+- **Unattended operation** needs an awake Windows PC, internet, signed-in user and valid broker sessions. The optional sign-in task starts the worker. It cannot renew login or bypass 2FA. Restart after changing settings. If starting Monetry independently, open it before Edge Desk. An unavailable broker remains unavailable without synthetic substitution.
+
+## What runs
+
+| Job | Normal session | Data |
+| --- | --- | --- |
+| Scanner | Startup and approximately 12 seconds after each five-minute boundary | Six NSE names in research.py, nearly one month of closed bars |
+| Equity tape | Public every 5 min, Monetry every 60 s, Kite quote batches every 20 s plus processing | NSE F&O underlying stocks with last price, change and source when supplied |
+| Secondary broker | SSE subscription with reconnect | Monetry Angel ticks from /api/rt/stream |
+| Options | About every 90 s | NIFTY and BANKNIFTY nearest-expiry near-ATM window |
+| Global context | About every 15 min | GIFT Nifty, DXY, USDINR, oil, gold, global indices and US VIX |
+| Filings and policy | About every 15 min | NSE disclosures and financial filings, RBI and Federal Reserve releases |
+| Daily lab | At startup and periodically | Adjusted daily OHLC, about five years when available |
+| Summary | After each scan | Watchlist breadth, leaders, breakouts, volume and historical outcomes |
+
+Public quotes use NSE and unofficial Yahoo Finance endpoints and can be delayed, throttled or missing. [Monetry's chart endpoint](https://github.com/phadmahadev-ops/monetery-terminal/blob/main/sm/feed.py) uses Yahoo even when Angel One supplies the live overlay. [NSE session times](https://www.nseindia.com/market-data/market-timings) are interpreted as regular weekdays 09:15–15:30 IST. The scheduler slows outside those hours. It does not maintain a holiday or special session calendar. Check the individual timestamps.
+
+## Signal definitions and limits
+
+A close beyond 12 prior same-day bars is a break. Qualification needs efficiency at least 0.40 and volume at least 1.5 times the median of at least five previous sessions at that clock time. Efficiency is absolute net price movement divided by the sum of absolute bar-to-bar moves. An hourly range of 0.8% of price separates high and low volatility. Intraday results include overlapping observations. The default cost assumption is 10 basis points round trip. Change it with `--cost 15`. Missing bars can invalidate a full session. No quotes or alerts are invented.
+
+Structure events use price-based definitions for breaks of structure, changes of character, fair-value gaps and sweeps. They cannot establish who traded. Options PCR and max pain cover only the displayed strikes. Exchange option timestamps are unavailable. IV is displayed as reported. Public headlines link to the publisher and do not cover every macro event. The correlation panel uses aligned stock returns. Global quotes provide context, without implying causal relationships.
+
+Daily research trains on 252 sessions and tests the selected candidate on the next 63. It compares breakout, pullback and mean-reversion candidates with cash eligibility and a buy-and-hold benchmark. Results cover a selected watchlist and simplified costs. Paper trading is a forward simulation at the next bar's open through the sixth bar's close. The simulated entry can precede real-world detection latency. Up to ₹10,000 per symbol, no same-symbol overlap, no overnight entry and no fill at missing prices. Voided trades are omitted from realized P&L. Review the separate paper audit before assessing results.
+
+Each eligible Kite signal must arrive within five minutes of its close before 15:30. A unique channel, symbol and bar key is claimed in SQLite before each attempt. Pending or unconfirmed events need manual reconciliation. Delivery acceptance is not handset confirmation. The last paper-eligible signal is 15:00. Messages may continue later but never place orders.
+
+## Private inputs and analysis
+
+Copy journal.example.csv to journal.csv and replace examples with your own closed trades. Use IST entry time and net rupees after costs. Each scan groups results by setup, hour and mistake tag. To add optional language-model summaries, first run a locally installed Ollama model, then use `python -B terminal.py --source public --model MODEL_NAME`. Only the deterministic market summary goes to [the local generate endpoint](https://docs.ollama.com/api/generate). Avoid cloud-routed models if you need strictly local processing. The model cannot generate alerts.
+
+## Developer notes
+
+- GET / serves the UI. GET /api/state supplies the current JSON document. GET /api/health exposes attempted jobs and durations. Only loopback hosts and explicit routes are accepted. No authentication is provided for local processes. Do not forward this port or bind it publicly.
+- The local SQLite database contains observations, paper trades, transitions and delivery records. Market data and private files should remain local. Never redistribute broker quotes without permission.
+- Run `python -B -m unittest discover -v`, `python -B Check.py` and `node --check app.js`. Provider calls in tests are mocked. Run `python -B terminal.py --source demo --snapshot` to regenerate the fictional walkthrough. The original single-file prototype is separate. Its CLI uses desk.py. Prefer terminal.py for this edition.
+- Keep generated market reports, trading records and local credentials out of public commits.
