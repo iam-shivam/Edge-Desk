@@ -59,3 +59,11 @@ migrations/versions/**
 !risk_api.py
 !risk.js
 !risk.css
+!market_replay.py
+!replay_engine.py
+!replay_data.py
+!replay_api.py
+!replay_chart.js
+!replay_chart.css
+!replay.js
+!replay.css

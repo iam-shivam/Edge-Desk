@@ -36,7 +36,7 @@ def opened():
         primary key(source,symbol,stamp))''')
     return db
 
-def scan(source,cost,channels):
+def scan(source,cost,channels,observe_bars=None):
     t=now()
     data,rets,errors={},{},[]
     db=opened()
@@ -45,6 +45,11 @@ def scan(source,cost,channels):
             if source!='demo': time.sleep(.55)
             try:
                 bars=fetch(source,s,t)
+                if observe_bars is not None:
+                    try:
+                        observe_bars(s,bars,t)
+                    except (ValueError, TypeError, ArithmeticError):
+                        errors.append(s+' · replay history unavailable')
                 d,r=analyse(bars,cost)
                 d['structure']=smart(bars)
                 d['price']=d['series'][-1][4]

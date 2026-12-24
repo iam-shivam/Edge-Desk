@@ -2,6 +2,10 @@
 
 **Paper only.** This account has fictional capital, long-only holdings, a separate order book and a double-entry ledger. No endpoint sends an order to a broker. The earlier **Paper trades** tab still shows the scanner's separate, rule-based forward tests.
 
+## Historical simulation
+
+Use [Market replay](REPLAY.md) to run a historical session with separate simulated cash, orders and fills. Replay does not modify your Paper Desk positions or ledger. Back up any existing database before the first startup, which adds the optional replay archive table.
+
 ## Portfolio reports
 
 After a simulated fill, choose **Review holdings in Portfolio risk** to save a separate, versioned risk report. The worker processes saved snapshots without changing the ledger or placing orders. The [risk guide](RISK.md) covers the additive database migration, historical loss estimates and retry controls. Back up an existing database before upgrading.

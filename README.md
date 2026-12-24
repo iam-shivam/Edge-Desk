@@ -2,6 +2,12 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Market replay · historical sessions and execution stress
+
+Start **PaperDesk.cmd** and open [Market replay](http://127.0.0.1:8787/#replay). Use the fictional sessions, a private [five-minute CSV](replay.example.csv), or available historical sessions from the public, Kite or Monetry scanner. Step through candles, queue simulated orders, compare strategies and test price gaps, illiquidity and delayed fills. Save and reopen an isolated run without altering your Paper Desk account.
+
+**Sample.html** includes a scripted offline timeline. See [data sources, execution assumptions and archive API](REPLAY.md) to use your own data. The default Python and SQLite setup needs no Docker, Redis or broker session.
+
 ## Portfolio risk · versions and background jobs
 
 Start **PaperDesk.cmd** and open [Portfolio risk](http://127.0.0.1:8787/#risk). Save a simulated equity portfolio, snapshot filled Paper Desk holdings or transfer positions from the Derivatives lab payoff builder. Reprice scenarios, inspect position contributions and net Greeks, and compare portfolio versions. Equity reports include historical VaR, expected shortfall and drawdown when all 253 closes are available.

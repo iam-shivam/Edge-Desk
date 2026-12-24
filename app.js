@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id), arr=x=>Object.entries(x||{}), esc=x=>St
 const n=(x,p=2)=>Number.isFinite(x)?x.toLocaleString('en-IN',{maximumFractionDigits:p,minimumFractionDigits:0}):'—'
 const pct=x=>x==null?'—':`<span class="${x<0?'down':'up'}">${x>0?'+':''}${n(x)}%</span>`,money=x=>x==null?'—':'₹'+n(x)
 const dt=t=>t?esc(t.slice(0,16).replace('T',' ')):'No timestamp'
-const tabs=['Market radar','Price structure','Options flow','Global markets','News & filings','Strategy lab','Paper trades','Trade journal','Analyst notes','Connections','NSE research','Private bots','Algo comparison','Quant lab','Paper desk','Live stream','Derivatives lab','Portfolio risk']
+const tabs=['Market radar','Price structure','Options flow','Global markets','News & filings','Strategy lab','Paper trades','Trade journal','Analyst notes','Connections','NSE research','Private bots','Algo comparison','Quant lab','Paper desk','Live stream','Derivatives lab','Portfolio risk','Market replay']
 const box=(title,body)=>`<section><h2>${title}</h2>${body}</section>`
 const tile=(name,value,detail='')=>`<div class="tile"><small class="cap">${name}</small><div class="big">${value}</div><small>${detail}</small></div>`
 const tiles=(x)=>`<div class="tiles">${x.join('')}</div>`
@@ -369,10 +369,13 @@ function render(){
  if(tab===15&&$('stream-desk')){streamActive(true);return}
  if(tab===16&&$('derivatives-lab')&&derivativesCurrent())return
  if(tab===17&&$('risk-desk')){riskDesk.refresh();return}
- let fn=[radar,structure,options,globalView,news,lab,paperView,journalView,notes,connections,nseView,botsView,comparison,quantView,tradingView,streamView,derivativesView,riskDesk.view][tab]
+ if(tab===18&&$('replay-desk'))return
+ if(tab!==18)replayDesk.pause()
+ let fn=[radar,structure,options,globalView,news,lab,paperView,journalView,notes,connections,nseView,botsView,comparison,quantView,tradingView,streamView,derivativesView,riskDesk.view,replayDesk.view][tab]
  $('area').innerHTML=!d&&[1,5].includes(tab)?notice('No five-minute bars available. Check Connections.'):fn(d)
  streamActive(tab===15)
  if(tab===17)riskDesk.refresh()
+ if(tab===18)replayDesk.start()
  document.querySelectorAll('.scroll,.chart').forEach((x,i)=>{if(positions[i]){x.scrollTop=positions[i][0];x.scrollLeft=positions[i][1]}})
 }
 document.addEventListener('click',e=>{
@@ -421,5 +424,5 @@ async function refresh(){
  if(!['INPUT','SELECT'].includes(document.activeElement?.tagName)||(offline&&tab!==10))render()
  if(tab===14)tradingRefresh()
 }
-if(window.SNAPSHOT){if(D.nse?.research)tab=10;if(D.botExamples)tab=11;if(D.histories?.RELIANCE?.comparison)tab=12;if(D.quant?.pairStudy)tab=13;if(D.paperExample)tab=14;if(D.streamExample)tab=15;if(D.derivativeExamples)tab=16;if(D.riskExamples)tab=17;render()}
-else{if(document.body.dataset.paperDesk)tab=location.hash==='#stream'?15:14;if(location.hash==='#derivatives')tab=16;if(location.hash==='#risk')tab=17;refresh();setInterval(refresh,4000)}
+if(window.SNAPSHOT){if(D.nse?.research)tab=10;if(D.botExamples)tab=11;if(D.histories?.RELIANCE?.comparison)tab=12;if(D.quant?.pairStudy)tab=13;if(D.paperExample)tab=14;if(D.streamExample)tab=15;if(D.derivativeExamples)tab=16;if(D.riskExamples)tab=17;if(D.replayExample)tab=18;render()}
+else{if(document.body.dataset.paperDesk)tab=location.hash==='#stream'?15:14;if(location.hash==='#derivatives')tab=16;if(location.hash==='#risk')tab=17;if(location.hash==='#replay')tab=18;refresh();setInterval(refresh,4000)}

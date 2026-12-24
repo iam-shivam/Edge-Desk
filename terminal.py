@@ -13,7 +13,7 @@ LOCK=threading.RLock()
 STATE={'health':{},'ticks':{},'generated':None}
 ASSETS = ("style.css", "trading.css", "streaming.css", "derivatives.css", "payoff.css",
           "quant.js", "trading.js", "streaming.js", "volatility.js", "payoff.js", "derivatives.js",
-          "risk.css", "risk.js", "app.js")
+          "risk.css", "risk.js", "replay_chart.css", "replay_chart.js", "replay.css", "replay.js", "app.js")
 def put(**kwargs):
     with LOCK: STATE.update(kwargs)
 
@@ -96,7 +96,7 @@ def run_jobs(a):
     put(derivativeExamples=derivatives.examples(),riskExamples=risk_examples.examples())
     put(source=source,cost=a.cost,channels=a.notify,kiteInstalled=bool(shutil.which(executable()) or Path(executable()).is_file()))
     def scanner():
-        result=publish('scanner',lambda:engine.scan(source,a.cost,a.notify))
+        result=publish('scanner',lambda:engine.scan(source,a.cost,a.notify,getattr(a,'observe_bars',None)))
         if a.model and result=='OK':
             publish('ai',lambda:engine.local_note(STATE['brief'],a.model))
     def cycle(fn,seconds,afterhours):
@@ -150,8 +150,9 @@ def payload():
 def page(snapshot=False):
     doc=(ROOT/'index.html').read_text(encoding='utf8')
     if snapshot:
-        import paper_seed, market_pipe
+        import paper_seed, market_pipe, market_replay
         put(paperExample=paper_seed.example(),streamExample=market_pipe.example(),
+            replayExample=market_replay.example(),
             derivativeExamples=derivatives.examples(),riskExamples=risk_examples.examples())
         for asset in ASSETS:
             code=(ROOT/asset).read_text(encoding='utf8')
