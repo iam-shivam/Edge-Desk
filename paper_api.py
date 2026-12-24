@@ -27,6 +27,9 @@ import risk_api
 import replay_api
 import experiment_api
 import posttrade_api
+import close_api
+from daily_close import DailyClose
+from close_supervisor import CloseSupervisor
 import study_audit
 import observability
 import operations_api
@@ -152,7 +155,7 @@ def monitor(store, stop):
 
 def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk_worker=True,
                run_experiment_worker=True, *, team=False, workspace="default", run_outbox_worker=True,
-               _hub=None, _target=("home", "main"), _slot=None):
+               run_close_worker=True, _hub=None, _target=("home", "main"), _slot=None):
     """Use one worker and one account namespace per source. Never send orders."""
     if source not in ("demo", "public", "monetry", "kite"):
         raise ValueError("Invalid research source")
@@ -176,6 +179,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         import quota_api
         import workspace_api
         import tenant_directory
+        import case_store
+        import case_api
         identity = IdentityStore(store.engine, source, secrets.token_bytes(48))
         approvals = ApprovalStore(store.engine, source)
         keys = api_keys.APIKeys(store.engine, source, identity)
@@ -209,6 +214,16 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         risks.quota = studies.quota = replays.quota = quotas
     study_worker = ExperimentWorker(studies)
     settlement = PostTradeStore(store.engine, source)
+    daily = DailyClose(store, settlement, identity if team else None)
+    if team:
+        cases = case_store.CaseStore(store, settlement, identity, approvals)
+    if _hub is None:
+        supervisor = CloseSupervisor(daily, store.clock, hub.directory if team else None,
+                                     hub.startup if team else None)
+        if team:
+            hub.supervisor = supervisor
+    else:
+        supervisor = _hub.supervisor
     queue = Outbox(store.engine, source)
     dispatcher = OutboxWorker(queue)
     telemetry = observability.Telemetry()
@@ -229,6 +244,9 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         await run_in_threadpool(replays.start)
         await run_in_threadpool(studies.start)
         await run_in_threadpool(settlement.start)
+        await run_in_threadpool(daily.start)
+        if team:
+            await run_in_threadpool(cases.start)
         await run_in_threadpool(queue.start)
         worker = None
         try:
@@ -238,7 +256,10 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 risk_worker.start()
             if run_experiment_worker:
                 study_worker.start()
-            settlement.start_eod(store)
+            if _hub is not None:
+                supervisor.attach(_target, daily)
+            elif run_close_worker:
+                supervisor.start()
             stream.start(enable_feeds=run_dashboard)
             if run_dashboard and _hub is None:
                 args = terminal.parse(["--source", source])
@@ -257,9 +278,12 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             yield
         finally:
             stop.set()
+            if _hub is None:
+                await supervisor.stop()
+            else:
+                supervisor.detach(_target)
             if team and _hub is None:
                 await hub.close()
-            await run_in_threadpool(settlement.stop_eod)
             if run_experiment_worker:
                 await run_in_threadpool(study_worker.stop)
             if run_risk_worker:
@@ -271,15 +295,20 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 await run_in_threadpool(dispatcher.stop)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.8", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.9", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.team = team
+    app.state.daily_close = daily
+    app.state.close_supervisor = supervisor
+    app.include_router(close_api.router(daily, supervisor, _target, token))
     app.state.accepting = True
     if team:
         app.state.cookie_prefix = prefix
         app.state.cookie_tag = _slot or ""
         app.state.hub = hub
         app.state.keys = keys
+        app.state.cases = cases
+        app.include_router(case_api.router(cases, token))
         app.state.quotas = quotas
         app.include_router(key_api.router(keys, token))
         app.include_router(quota_api.router(quotas))
@@ -391,6 +420,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 limit = 49152 if request.url.path.endswith("/open") else 24576
             if request.url.path.startswith(posttrade_api.BASE + "/"):
                 limit = 32768 if request.url.path.endswith("/statement") else 16384
+            if team and path.startswith(case_api.BASE + "/") and path.endswith(("/import", "/submit")):
+                limit = 32768
             if path == access.QUEUE:
                 limit = 16384
             if not length.isdecimal() or len(length)>5 or int(length) > limit:
@@ -398,7 +429,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             if request.headers.get("content-type","").split(";")[0].lower() != "application/json":
                 return JSONResponse({"detail":"Expected application/json."}, status_code=415)
             if (team or path.startswith((API, DERIV, risk_api.BASE, replay_api.BASE,
-                                         experiment_api.BASE, posttrade_api.BASE, operations_api.BASE))) and not secrets.compare_digest(
+                                         experiment_api.BASE, posttrade_api.BASE, operations_api.BASE,
+                                         close_api.BASE))) and not secrets.compare_digest(
                     request.headers.get("x-edge-csrf","").encode(), token.encode()):
                 return JSONResponse({"detail":"Refresh the paper desk before submitting."}, status_code=403)
         response = await call_next(request)

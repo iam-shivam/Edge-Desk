@@ -20,6 +20,7 @@ if errorlevel 1 goto error
 if errorlevel 1 goto error
 copy /y requirements.txt ".venv\paper-requirements.txt" >nul
 :launch
+echo Daily close: http://127.0.0.1:8787/#daily-close
 echo Event monitor: http://127.0.0.1:8787/#events
 echo Recovery centre: http://127.0.0.1:8787/#recovery
 echo System health: http://127.0.0.1:8787/#health
@@ -39,6 +40,7 @@ if errorlevel 1 goto error
 exit /b 0
 :team
 echo Starting Team Desk. Sign in at http://127.0.0.1:8787/#access
+echo Reconciliation inbox: http://127.0.0.1:8787/#cases
 echo Workspaces: http://127.0.0.1:8787/#workspaces
 echo API keys: http://127.0.0.1:8787/#keys
 echo Usage and limits: http://127.0.0.1:8787/#usage

@@ -72,7 +72,8 @@ const settlementDesk=(()=>{
     ${st.ok?'':table(['Symbol','Issue','Share Δ','Amount Δ'],st.differences.map(x=>[esc(x.symbol),esc(x.reason),n(x.delta_qty),pnl(x.delta_paise)]))}`:''
   return `<section><div class="row"><h2>Statement comparison</h2>${statementFlag(r)}</div>${details}
    <p>Compare your settled balances in INR. Use one CASH row and total cost for each delivered holding.</p>
-   <div class="actions">${button('Export book CSV','template')}</div>
+   <div class="actions">${button('Export book CSV','template')}${nav(32,'Reconciliation inbox')}</div>
+   ${live()&&accessDesk.team()?'<p><small>Use the inbox to track differences, assign an investigator and request independent review.</small></p>':''}
    ${live()&&accessDesk.can('audit')?`<form data-form="statement"><label>Load local CSV<input id="pt-file" type="file" accept=".csv,text/csv"></label>
     <textarea name="csv_text" aria-label="Statement CSV" maxlength="16384" required rows="4" placeholder="symbol,qty,amount_inr&#10;CASH,0,100000.00"></textarea>
     <small>Only a comparison record is saved. The CSV and individual differences are not archived.</small>
@@ -88,7 +89,7 @@ const settlementDesk=(()=>{
  function archive(r){
   return `<section><div class="row"><h2>Audit history</h2>${actions((live()&&accessDesk.can('audit')?button('Record snapshot','audit'):'')+button('Export history','export'))}</div>
     <p>Each entry records the account revision and post-trade balances. Expand an entry to see the saved figures.</p>
-    ${live()?'<small>End-of-day snapshot · '+(r.eod_enabled?'Enabled from 16:00 IST':'Manual · set EDGE_EOD_AUDIT=1 before startup for automatic snapshots')+'</small>':''}
+    ${live()?'<small>End-of-day snapshot · '+(r.eod_enabled?'Enabled from 16:00 IST':'Manual · enable automatic audits in Daily close')+'</small>':''}
     ${r.events.length?r.events.map(e=>`<details class="wf-fold"><summary>#${e.version} · ${e.as_of} · ${esc(e.kind)} &nbsp; ${esc(e.message)}</summary>
      <p>Recorded ${dt(e.at)} IST · Account revision ${e.revision} · ${e.audit.ok?'Matched':'Review required'}</p>
       ${e.reason?`<p>Reason · ${esc(e.reason)}</p>`:''}
@@ -100,7 +101,7 @@ const settlementDesk=(()=>{
   const s=r.summary,a=r.audit
   return tiles([tile('Paper equity',cash(s.equity),'Marked to paper prices'),tile('Realized',pnl(s.realized),'Paper sales'),tile('Unrealized',pnl(s.unrealized),'Open paper positions'),tile('Journal postings',n(a.postings),n(a.decisions)+' decisions replayed')])+
    `<div class="half"><div>${bridge(r)}${adjustments(r)}</div>${comparison(r)}</div>${archive(r)}${holdings(r)}
-    <div class="actions">${nav(21,'← Settlement')}${nav(20,'View experiments')}</div>`
+    <div class="actions">${nav(21,'← Settlement')}${nav(31,'Daily close')}${nav(32,'Reconciliation inbox')}</div>`
  }
 
  function start(){

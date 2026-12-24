@@ -31,6 +31,7 @@ class PostTradeStore:
         self.engine, self.source = engine, source
         self._stopping = Event()
         self._thread = None
+        self._close_policy = None
 
     def start(self):
         with paper_store.transaction(self.engine, False) as db:
@@ -38,7 +39,7 @@ class PostTradeStore:
 
     def start_eod(self, book):
         """Opt-in local audit only. Never submit a settlement or a paper command."""
-        if os.getenv("EDGE_EOD_AUDIT") != "1" or self._thread is not None:
+        if self._close_policy is not None or os.getenv("EDGE_EOD_AUDIT") != "1" or self._thread is not None:
             return
         self._stopping.clear()
         self._thread = Thread(target=self._poll, args=(book,), daemon=True, name="edge-eod-audit")
@@ -97,12 +98,20 @@ class PostTradeStore:
 
         return posttrade.replay(row, events, postings, run)
 
+    def _eod_enabled(self, db):
+        if self._close_policy is None:
+            return self._thread is not None
+        policy = self._close_policy.c
+        flag = db.execute(select(policy.enabled).where(policy.account == self.source)).scalar_one()
+        return os.getenv("EDGE_EOD_AUDIT") == "1" if flag is None else flag
+
     def read(self, book, as_of=None):
         with paper_store.transaction(self.engine, False) as db:
             paper = self._paper(db, book)
             _, history, _ = self._history(db)
+            enabled = self._eod_enabled(db)
         return dict(posttrade.report(paper, self.source, book.clock().astimezone(IST).date().isoformat(),
-                                     history, as_of), eod_enabled=self._thread is not None)
+                                     history, as_of), eod_enabled=enabled)
 
     def submit(self, book, key, op, params):
         with paper_store.transaction(self.engine) as db:
@@ -139,7 +148,7 @@ class PostTradeStore:
             if (op == "statement" and len(history) == receipt["version"]
                     and paper["revision"] == receipt["revision"]):
                 current["statement"] = posttrade.change(current, op, params)[1]
-            return dict(current, replayed=True, receipt=receipt, eod_enabled=self._thread is not None)
+            return dict(current, replayed=True, receipt=receipt, eod_enabled=self._eod_enabled(db))
         if params["revision"] != paper["revision"] or params["version"] != len(history):
             raise paper_store.Conflict("Paper account or settlement book changed. Refresh and review.")
         current = posttrade.report(paper, self.source, today, history, params["as_of"])
@@ -161,4 +170,4 @@ class PostTradeStore:
         if scheduled:
             return True
         return dict(result, replayed=False, receipt=event, statement=statement,
-                    eod_enabled=self._thread is not None)
+                    eod_enabled=self._eod_enabled(db))

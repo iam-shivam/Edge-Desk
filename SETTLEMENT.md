@@ -35,7 +35,11 @@ RELIANCE,10,15000.00
 
 Differences are statement minus settled book. Individual rows and differences are returned for transient review. The audit stores a request fingerprint and result counts. Statement comparisons can become stale after delivery, adjustments or corporate actions. The existing paper statement endpoint compares a separate trading balance.
 
+Use the [Reconciliation inbox](DAILY_CLOSE.md) in Team Desk to open a tracked case instead. This explicit import keeps normalized differences, a statement fingerprint and investigation history. A regular comparison retains its original storage behavior.
+
 ## Optional end-of-day processing
+
+Open **Daily close** in Paper Desk or Team Desk. An administrator or risk manager can turn automatic audit snapshots on or off per account with a recorded reason. The saved setting takes priority over the process default. The [daily close guide](DAILY_CLOSE.md) covers recovery, missed dates and running a single pass without a browser.
 
 To enable an automatic audit snapshot in the current PowerShell session, run from the project directory
 
@@ -44,7 +48,7 @@ $env:EDGE_EOD_AUDIT = '1'
 .\PaperDesk.cmd
 ```
 
-With the service running, the first eligible poll from 16:00 IST records one snapshot per account and day. The worker polls every minute. It requires a fill today or a due obligation, and skips weekends, configured holidays and dates behind a projected ledger date. A restart on the same date cannot duplicate the scheduled entry. Missed days are not backfilled. The worker never delivers trades or approves adjustments. Default startup keeps this disabled. SQLite, one Python process and a local browser are sufficient.
+With the service running, the first eligible poll from 16:00 IST records one snapshot per account and day. The worker checks every minute. It requires a fill today or a due obligation, and skips weekends, configured holidays and dates behind a projected ledger date. A restart on the same date cannot duplicate the scheduled entry. Missed business dates are flagged for investigation. The worker never delivers trades or approves adjustments. New installations start with scheduling off. A single Python process and SQLite are sufficient.
 
 ## Local API
 

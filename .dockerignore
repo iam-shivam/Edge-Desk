@@ -98,3 +98,11 @@ migrations/versions/**
 !workspace_api.py
 !platform.js
 !platform.css
+!daily_close.py
+!close_supervisor.py
+!daily_worker.py
+!close_api.py
+!case_store.py
+!case_api.py
+!close.js
+!close.css

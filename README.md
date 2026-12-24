@@ -2,6 +2,14 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Automated daily close and reconciliation cases
+
+Open **TeamDesk.cmd** for both workflows. The default is local SQLite and simulated trades. Docker is optional.
+
+- [Daily close](http://127.0.0.1:8787/#daily-close) schedules a per-account audit from 16:00 IST. Enable it with a reason in each participating book. The server discovers eligible books without a browser visit, recovers interrupted audits and flags missed days. PaperDesk.cmd also supports this feature.
+- [Reconciliation inbox](http://127.0.0.1:8787/#cases) compares a settled statement, assigns discrepancies and requires a fresh comparison plus independent review before resolution. Financial corrections still go through Approvals. Use the [Financial audit](http://127.0.0.1:8787/#audit) page for a one-time comparison.
+- [Walkthrough and recovery tests](DAILY_CLOSE.md) cover the headless worker, the two-person workflow, role permissions and upgrade steps. Back up existing data before migration.
+
 ## Workspaces, API keys and usage limits
 
 Start **TeamDesk.cmd** on Windows or run `python paper_api.py --team --source demo --setup` after installing the Python dependencies. SQLite works locally without Docker. Your existing team book stays at the home address.

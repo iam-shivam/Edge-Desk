@@ -96,19 +96,22 @@ class Hub:
     async def add(self, *args):
         async with self.startup:
             await run_in_threadpool(self.directory.add, *args)
+        self.supervisor.wake()
 
     async def status(self, principal, org, account, enabled):
         # Resume must wait for shutdown, but unrelated accounts can keep working.
-        async with self.management:
+        async with self.supervisor.gate(org), self.management:
             async with self.lock:
                 await run_in_threadpool(self.directory.status, principal, org, account, enabled)
                 if enabled:
+                    self.supervisor.changed(org, account, True)
                     return
                 targets = [k for k in self.live if k[0] == org and account in (None, k[1])]
                 retiring = [self.live.pop(k) for k in targets]
                 for runtime in retiring:
                     runtime.accepting = runtime.app.state.accepting = False
             await asyncio.gather(*(r.close() for r in retiring))
+            self.supervisor.changed(org, account, False)
 
     async def close(self):
         async with self.lock:

@@ -25,6 +25,7 @@ PROTECTED = frozenset((
 ))
 # Explicit allow lists. Registering a new route alone does not make it available.
 READ = {
+    "/api/v1/daily-close": BOOK, "/api/v1/cases": BOOK,
     "/api/v1/keys": ALL, "/api/v1/usage": ALL, "/api/v1/workspaces": ALL,
     "/api/v1/ops/overview": MONITOR, "/api/v1/ops/metrics": MONITOR,
     "/api/v1/ops/events": MONITOR,
@@ -36,6 +37,8 @@ READ = {
     AUTH + "/sessions": ALL,
 }
 WRITE = {
+    "/api/v1/daily-close/policy": CONTROL, "/api/v1/daily-close/retry": CONTROL,
+    "/api/v1/cases/import": SETTLE,
     "/api/v1/keys": ALL, "/api/v1/usage/limits": {"admin"},
     "/api/v1/workspaces/organizations": {"admin"}, "/api/v1/workspaces/accounts": {"admin"},
     "/api/v1/workspaces/status": {"admin"},
@@ -62,6 +65,10 @@ def permitted(method, path, role):
             return role in BOOK
         return role in READ.get(path, ())
     if method == "POST":
+        if re.fullmatch(r"/api/v1/cases/[1-9][0-9]*/(assign|note|submit)", path):
+            return role in SETTLE
+        if re.fullmatch(r"/api/v1/cases/[1-9][0-9]*/(review|reopen)", path):
+            return role in CONTROL
         if re.fullmatch(r"/api/v1/keys/[1-9][0-9]*/(rotate|revoke)", path):
             return role in ALL
         if re.fullmatch(r"/api/v1/ops/events/[0-9a-f]{32}/(retry|replay)", path):

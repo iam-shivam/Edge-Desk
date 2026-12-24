@@ -27,6 +27,7 @@ COPY access.css access.js identity_api.py identity_store.py approval_api.py appr
 
 COPY outbox.py financial_events.py observability.py operations_api.py reliability.js reliability.css ./
 COPY api_keys.py key_api.py quota_store.py quota_api.py tenant_directory.py workspace_api.py platform.js platform.css ./
+COPY daily_close.py close_supervisor.py daily_worker.py close_api.py case_store.py case_api.py close.js close.css ./
 
 USER 10001:10001
 EXPOSE 8787

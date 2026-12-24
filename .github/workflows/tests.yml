@@ -48,6 +48,8 @@ jobs:
           node test_reliability.cjs
           node --check platform.js
           node test_platform.cjs
+          node --check close.js
+          node test_close.cjs
           node test_replay_chart.cjs
           node test_payoff.cjs
       - name: Run standard library tests with mocked feeds
@@ -91,7 +93,7 @@ jobs:
         env:
           EDGE_REQUIRE_API: "1"
           EDGE_TEST_REDIS_URL: redis://127.0.0.1:6379/0
-        run: python -B -m unittest -v test_oms_core test_paper_api test_stream_bus test_statement_check test_live_stream test_derivatives_api test_risk_api test_risk_store test_risk_engine test_replay_api test_replay_store test_walkforward test_experiment_jobs test_posttrade test_posttrade_api test_study_audit test_identity test_approvals test_team test_outbox test_observability test_operations_api test_check_operations test_workspaces test_quotas test_api_keys
+        run: python -B -m unittest -v test_oms_core test_paper_api test_stream_bus test_statement_check test_live_stream test_derivatives_api test_risk_api test_risk_store test_risk_engine test_replay_api test_replay_store test_walkforward test_experiment_jobs test_posttrade test_posttrade_api test_study_audit test_identity test_approvals test_team test_outbox test_observability test_operations_api test_check_operations test_workspaces test_quotas test_api_keys test_daily_close test_cases test_close_integration
       - name: Recover a delivery interrupted after indexing and before acknowledgement
         run: python -B check_operations.py --requests 0
       - name: Recover a deliberately interrupted portfolio worker
@@ -103,7 +105,7 @@ jobs:
           EDGE_PG_USER: postgres
           EDGE_PG_PASSWORD: ${{ github.run_id }}-test-${{ github.run_attempt }}
           EDGE_PG_DATABASE: paper_tests
-        run: python -B -m unittest -v test_paper_api test_risk_store.RiskStoreTests test_replay_store test_experiment_jobs.ExperimentStoreTests test_posttrade_api.PostTradeStoreTests test_identity.IdentityStoreTests test_approvals.ApprovalStoreTests test_outbox.OutboxStoreTests test_operations_api.HistoryTests test_workspaces.DirectoryTests test_quotas.QuotaStoreTests test_api_keys.KeyStoreTests
+        run: python -B -m unittest -v test_paper_api test_risk_store.RiskStoreTests test_replay_store test_experiment_jobs.ExperimentStoreTests test_posttrade_api.PostTradeStoreTests test_identity.IdentityStoreTests test_approvals.ApprovalStoreTests test_outbox.OutboxStoreTests test_operations_api.HistoryTests test_workspaces.DirectoryTests test_quotas.QuotaStoreTests test_api_keys.KeyStoreTests test_daily_close.DailyCloseTests test_cases.CaseStoreTests test_close_integration.OvernightTests
       - name: Verify container startup with a dedicated application role
         run: |
           export EDGE_PG_ADMIN_PASSWORD=$(openssl rand -hex 24)

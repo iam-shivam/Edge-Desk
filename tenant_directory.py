@@ -55,6 +55,16 @@ class Directory:
                 return entry["slot"]
         return None
 
+    def close_accounts(self):
+        """Return routing keys and effective availability, never account data."""
+        o, b = self.orgs.c, self.books.c
+        joined = self.books.join(self.orgs, (b.source == o.source) & (b.org == o.org))
+        query = select(b.org, b.account, o.enabled, b.enabled).select_from(joined).where(
+            b.source == self.source).order_by(b.org, b.account)
+        with transaction(self.engine, False) as db:
+            return {(org, account): bool(active and enabled)
+                    for org, account, active, enabled in db.execute(query)}
+
     def describe(self, current, manage):
         manage = manage and current == HOME
         with transaction(self.engine, False) as db:
