@@ -12,6 +12,7 @@ RUN python -m pip install --no-cache-dir --disable-pip-version-check -r requirem
 COPY alembic.ini ./
 COPY migrations/ ./migrations/
 COPY oms_core.py paper_api.py paper_store.py paper_seed.py ./
+COPY stream_bus.py market_pipe.py live_stream.py statement_check.py streaming.js streaming.css ./
 COPY terminal.py feeds.py engine.py desk.py paper.py research.py lab.py ./
 COPY private_bots.py bot_answers.py nse_calls.py nse_mcp.py openalgo_quotes.py ./
 COPY options_flow.py context_feed.py experiments.py ./

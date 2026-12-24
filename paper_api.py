@@ -1,5 +1,6 @@
 """Loopback FastAPI host for Edge Desk and its isolated paper order book."""
 import argparse
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
 import logging
@@ -8,7 +9,7 @@ import secrets
 import threading
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Request, Header
+from fastapi import FastAPI, HTTPException, Request, Header, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -18,13 +19,15 @@ from starlette.concurrency import run_in_threadpool
 import uvicorn
 
 import terminal
+import statement_check
+from live_stream import LiveStream
 from paper_seed import paise
 from paper_store import Conflict, PaperStore, database_engine, fresh
 from research import ROOT, SYMS, IST
 
 log = logging.getLogger("uvicorn.error")
 API = "/api/v1/paper"
-ASSETS = {"style.css", "trading.css", "app.js", "quant.js", "trading.js"}
+ASSETS = {"style.css", "trading.css", "app.js", "quant.js", "trading.js", "streaming.js", "streaming.css"}
 Key = Annotated[str, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9_-]{1,96}$")]
 Units = Annotated[int, Field(ge=1, le=1_000_000)]
 Price = Annotated[int, Field(ge=1, le=100_000_000)]
@@ -68,6 +71,14 @@ class Preview(Command):
     text: Annotated[str, Field(min_length=1, max_length=260)]
 
 
+class Statement(Command):
+    csv_text: Annotated[str, Field(min_length=1, max_length=16384)]
+
+
+def local_host(host):
+    return bool(re.fullmatch(r"(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?", host))
+
+
 def ingest(store, data, seen):
     """Feed only fresh closes to the simulated account, once per ticker and bar."""
     when = store.clock().isoformat()
@@ -102,7 +113,7 @@ def monitor(store, stop):
         stop.wait(5)
 
 
-def create_app(source="demo", store=None, run_dashboard=True):
+def create_app(source="demo", store=None, run_dashboard=True, bus=None):
     """Use one worker and one account namespace per source. Never send orders."""
     if source not in ("demo", "public", "monetry", "kite"):
         raise ValueError("Invalid research source")
@@ -112,15 +123,19 @@ def create_app(source="demo", store=None, run_dashboard=True):
         raise ValueError("Account source mismatch")
     token = secrets.token_urlsafe(32)
     stop = threading.Event()
+    stream = LiveStream(store, bus=bus)
 
     @asynccontextmanager
     async def lifespan(app):
         await run_in_threadpool(store.start)
         worker = None
         try:
+            stream.start(enable_feeds=run_dashboard)
             if run_dashboard:
                 args = terminal.parse(["--source", source])
                 args.model = ""
+                if source == "monetry":
+                    args.observe_quotes = stream.market
                 # Research jobs run independently. No --notify, --bots or --updates.
                 threading.Thread(target=terminal.run_jobs, args=(args,), daemon=True).start()
                 if store.scanner:
@@ -129,17 +144,19 @@ def create_app(source="demo", store=None, run_dashboard=True):
             yield
         finally:
             stop.set()
+            await run_in_threadpool(stream.close)
             if worker:
                 worker.join(timeout=6)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.0", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.1", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
+    app.state.stream = stream
 
     @app.middleware("http")
     async def local_only(request, call_next):
         host = request.headers.get("host", "").lower()
-        if not re.fullmatch(r"(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?", host):
+        if not local_host(host):
             return JSONResponse({"detail":"Use the local dashboard address."}, status_code=403)
         if request.headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
             return JSONResponse({"detail":"Cross-site request denied."}, status_code=403)
@@ -147,7 +164,8 @@ def create_app(source="demo", store=None, run_dashboard=True):
             if request.headers.get("origin") not in (None, "http://" + host):
                 return JSONResponse({"detail":"Origin denied."}, status_code=403)
             length = request.headers.get("content-length", "")
-            if not length.isdecimal() or len(length)>5 or int(length) > 4096:
+            limit = 32768 if request.url.path == API+"/statement" else 4096
+            if not length.isdecimal() or len(length)>5 or int(length) > limit:
                 return JSONResponse({"detail":"Use a small JSON request."}, status_code=413)
             if request.headers.get("content-type","").split(";")[0].lower() != "application/json":
                 return JSONResponse({"detail":"Expected application/json."}, status_code=415)
@@ -159,7 +177,8 @@ def create_app(source="demo", store=None, run_dashboard=True):
             "Cache-Control":"no-store", "X-Content-Type-Options":"nosniff",
             "Referrer-Policy":"no-referrer",
             "Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; "
-                                      "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"})
+                                      f"connect-src 'self' ws://{host}; frame-ancestors 'none'; "
+                                      "base-uri 'none'; object-src 'none'"})
         return response
 
     @app.exception_handler(RequestValidationError)
@@ -184,6 +203,54 @@ def create_app(source="demo", store=None, run_dashboard=True):
     @app.get(API+"/reconcile")
     def reconcile():
         return store.reconcile()
+
+    @app.post(API+"/statement")
+    def compare_statement(body: Statement):
+        """Read only. Never retain imported rows or adjust the paper account."""
+        data = store.read()
+        try:
+            comparison = statement_check.compare(data["account"], body.csv_text)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return dict(comparison, revision=data["revision"], as_of=data["as_of"])
+
+    @app.get("/api/v1/stream")
+    def stream_snapshot():
+        return stream.frame()
+
+    @app.websocket("/ws/v1/stream")
+    async def stream_socket(ws: WebSocket):
+        host = ws.headers.get("host","").lower()
+        cursor = ws.query_params.get("cursor","0")
+        session = ws.query_params.get("session")
+        if (not local_host(host) or ws.headers.get("origin") != "http://" + host
+                or ws.headers.get("sec-fetch-site") not in (None, "same-origin", "none")
+                or not re.fullmatch("[0-9]{1,16}", cursor)
+                or session is not None and not re.fullmatch("[0-9a-f]{32}", session)):
+            return await ws.close(code=1008)
+        await ws.accept()
+        last = int(cursor)
+        if last and session is None:
+            session = "reset"
+        heartbeat = 0
+        try:
+            while not stream.quit.is_set():
+                t = asyncio.get_running_loop().time()
+                if t >= heartbeat or stream.bus.status()["cursor"] != last:
+                    frame = stream.frame(last, session)
+                    await asyncio.wait_for(ws.send_json(frame), timeout=5)
+                    last, session = frame["cursor"], frame["session"]
+                    heartbeat = t + 4
+                try:
+                    incoming = await asyncio.wait_for(ws.receive(), timeout=.2)
+                except asyncio.TimeoutError:
+                    continue
+                if incoming["type"] == "websocket.disconnect":
+                    return
+                # This is a receive-only channel. Orders belong to the protected HTTP API.
+                return await ws.close(code=1008)
+        except (WebSocketDisconnect, OSError):
+            return
 
     def transact(key, action, body):
         command = dict(action=action, **body.model_dump(exclude_none=True))
@@ -258,6 +325,8 @@ def create_app(source="demo", store=None, run_dashboard=True):
 
     @app.get("/{asset}", include_in_schema=False)
     def assets(asset: str):
+        if asset == "favicon.ico":
+            return Response(status_code=204)
         if asset not in ASSETS:
             raise HTTPException(404)
         kind = "text/css" if asset.endswith(".css") else "text/javascript"
@@ -272,4 +341,5 @@ if __name__ == "__main__":
     parser.add_argument("--host", choices=("127.0.0.1", "0.0.0.0"), default="127.0.0.1")
     parser.add_argument("--source", choices=("demo", "public", "kite", "monetry"), default="demo")
     args = parser.parse_args()
-    uvicorn.run(create_app(args.source), host=args.host, port=args.port, proxy_headers=False)
+    uvicorn.run(create_app(args.source), host=args.host, port=args.port, proxy_headers=False,
+                ws="websockets-sansio", ws_max_size=4096)

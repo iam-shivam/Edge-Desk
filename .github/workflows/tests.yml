@@ -33,6 +33,7 @@ jobs:
           node --check app.js
           node --check quant.js
           node --check trading.js
+          node --check streaming.js
       - name: Run standard library tests with mocked feeds
         env:
           PYTHONUTF8: "1"
@@ -41,10 +42,17 @@ jobs:
         run: python -B -m unittest discover -p "test_*.py" -v
 
   paper:
-    name: Paper Desk / SQLite and PostgreSQL 16
+    name: Paper Desk / SQLite, PostgreSQL 16 and Redis Streams
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 4s --health-retries 10
       postgres:
         image: postgres:16
         env:
@@ -66,7 +74,8 @@ jobs:
       - name: Check SQLite and risk controls
         env:
           EDGE_REQUIRE_API: "1"
-        run: python -B -m unittest -v test_oms_core test_paper_api
+          EDGE_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+        run: python -B -m unittest -v test_oms_core test_paper_api test_stream_bus test_statement_check test_live_stream
       - name: Check PostgreSQL row locking and migration
         env:
           EDGE_TEST_PG: "1"
@@ -79,8 +88,11 @@ jobs:
         run: |
           export EDGE_PG_ADMIN_PASSWORD=$(openssl rand -hex 24)
           export EDGE_PG_PASSWORD=$(openssl rand -hex 24)
+          export EDGE_REDIS_PASSWORD=$(openssl rand -hex 24)
+          export COMPOSE_FILE=compose.yaml:compose.redis.yaml
           trap 'docker compose down' EXIT
           docker compose config --quiet
           docker compose up --build --wait --wait-timeout 150
           curl -fsS http://127.0.0.1:8787/api/v1/health
           curl -fsS http://127.0.0.1:8787/api/v1/paper/reconcile | python -c "import json, sys; assert json.load(sys.stdin)['ok']"
+          python -c "import json, urllib.request; r=json.load(urllib.request.urlopen('http://127.0.0.1:8787/api/v1/stream')); assert r['bus']['connected'] and r['bus']['processed']>0"

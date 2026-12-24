@@ -32,7 +32,7 @@ def executable():
     return shutil.which('kite') or (str(tool) if tool.is_file() else 'kite')
 
 def cli(*args):
-    env={k:v for k,v in os.environ.items() if not k.upper().startswith(('TG_','WA_','TW_','EDGE_OPENALGO_','EDGE_PG_'))}
+    env={k:v for k,v in os.environ.items() if not k.upper().startswith(('TG_','WA_','TW_','EDGE_OPENALGO_','EDGE_PG_','EDGE_KITE_','EDGE_REDIS_'))}
     return json.loads(subprocess.check_output([executable(),'--json',*args],timeout=25,
         env=env,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)))
 

@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id), arr=x=>Object.entries(x||{}), esc=x=>St
 const n=(x,p=2)=>Number.isFinite(x)?x.toLocaleString('en-IN',{maximumFractionDigits:p,minimumFractionDigits:0}):'—'
 const pct=x=>x==null?'—':`<span class="${x<0?'down':'up'}">${x>0?'+':''}${n(x)}%</span>`,money=x=>x==null?'—':'₹'+n(x)
 const dt=t=>t?esc(t.slice(0,16).replace('T',' ')):'No timestamp'
-const tabs=['Market radar','Price structure','Options flow','Global markets','News & filings','Strategy lab','Paper trades','Trade journal','Analyst notes','Connections','NSE research','Private bots','Algo comparison','Quant lab','Paper desk']
+const tabs=['Market radar','Price structure','Options flow','Global markets','News & filings','Strategy lab','Paper trades','Trade journal','Analyst notes','Connections','NSE research','Private bots','Algo comparison','Quant lab','Paper desk','Live stream']
 const box=(title,body)=>`<section><h2>${title}</h2>${body}</section>`
 const tile=(name,value,detail='')=>`<div class="tile"><small class="cap">${name}</small><div class="big">${value}</div><small>${detail}</small></div>`
 const tiles=(x)=>`<div class="tiles">${x.join('')}</div>`
@@ -366,8 +366,10 @@ function render(){
  $('head').innerHTML=`<div class="row"><h1>${tabs[tab]}</h1>${[0,1,5,12].includes(tab)&&rows.length?`<select id="stock" aria-label="Active stock">${rows.map(([s])=>`<option ${s===sym?'selected':''}>${esc(s)}</option>`).join('')}</select>`:''}</div>`
  $('issues').textContent=offline?'Worker unreachable. The display is frozen.':D.errors?.length?D.errors.length+' scan issues · see Connections':!window.SNAPSHOT&&D.source!=='demo'&&D.generated&&Date.now()-Date.parse(D.generated)>360000?'Last scan is older than six minutes. Check timestamps.':''
  let positions=[...document.querySelectorAll('.scroll,.chart')].map(x=>[x.scrollTop,x.scrollLeft])
- let fn=[radar,structure,options,globalView,news,lab,paperView,journalView,notes,connections,nseView,botsView,comparison,quantView,tradingView][tab]
+ if(tab===15&&$('stream-desk')){streamActive(true);return}
+ let fn=[radar,structure,options,globalView,news,lab,paperView,journalView,notes,connections,nseView,botsView,comparison,quantView,tradingView,streamView][tab]
  $('area').innerHTML=!d&&[1,5].includes(tab)?notice('No five-minute bars available. Check Connections.'):fn(d)
+ streamActive(tab===15)
  document.querySelectorAll('.scroll,.chart').forEach((x,i)=>{if(positions[i]){x.scrollTop=positions[i][0];x.scrollLeft=positions[i][1]}})
 }
 document.addEventListener('click',e=>{
@@ -416,5 +418,5 @@ async function refresh(){
  if(!['INPUT','SELECT'].includes(document.activeElement?.tagName)||(offline&&tab!==10))render()
  if(tab===14)tradingRefresh()
 }
-if(window.SNAPSHOT){if(D.nse?.research)tab=10;if(D.botExamples)tab=11;if(D.histories?.RELIANCE?.comparison)tab=12;if(D.quant?.pairStudy)tab=13;if(D.paperExample)tab=14;render()}
-else{if(document.body.dataset.paperDesk)tab=14;refresh();setInterval(refresh,4000)}
+if(window.SNAPSHOT){if(D.nse?.research)tab=10;if(D.botExamples)tab=11;if(D.histories?.RELIANCE?.comparison)tab=12;if(D.quant?.pairStudy)tab=13;if(D.paperExample)tab=14;if(D.streamExample)tab=15;render()}
+else{if(document.body.dataset.paperDesk)tab=location.hash==='#stream'?15:14;refresh();setInterval(refresh,4000)}

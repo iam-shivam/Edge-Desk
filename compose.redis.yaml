@@ -1,0 +1,27 @@
+# Optional overlay. Redis stays inside the private Compose network.
+services:
+  redis:
+    image: redis:8-alpine
+    user: redis
+    environment:
+      REDISCLI_AUTH: "${EDGE_REDIS_PASSWORD:?Set a random hex password as described in STREAMING.md}"
+    command:
+      - sh
+      - -ec
+      - |
+        case "$${REDISCLI_AUTH}" in *[!a-fA-F0-9]*) exit 1 ;; esac
+        printf 'requirepass %s\nsave ""\nappendonly no\n' "$${REDISCLI_AUTH}" | redis-server -
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+  api:
+    environment:
+      EDGE_REDIS_URL: "redis://:${EDGE_REDIS_PASSWORD:?Set a random hex password as described in STREAMING.md}@redis:6379/0"
+    depends_on:
+      redis:
+        condition: service_started

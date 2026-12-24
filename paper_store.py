@@ -171,6 +171,24 @@ class PaperStore:
             db.execute(self.accounts.update().where(self.accounts.c.account == self.source).values(**latest))
             return dict(self._result(latest, at), receipt=receipt, accepted=accepted, replayed=False)
 
+    def stream_updates(self, after=None, limit=128):
+        """Read committed decisions in revision order, without intents or command bodies."""
+        t = self.events.c
+        fields = (t.revision, t.at, t.accepted, t.receipt)
+        query = select(*fields).where(t.account == self.source, t.revision > 0)
+        if after is None:
+            query = query.order_by(t.revision.desc())
+        else:
+            query = query.where(t.revision > after).order_by(t.revision)
+        with transaction(self.engine, False) as db:
+            rows = db.execute(query.limit(limit)).mappings().all()
+        if after is None:
+            rows.reverse()
+        return [dict(type="account", revision=r["revision"], at=r["at"],
+                     key=f"account:{self.source}:{r['revision']}:{r['at']}",
+                     action=r["receipt"]["action"], message=r["receipt"]["message"],
+                     accepted=r["accepted"]) for r in rows]
+
     def reconcile(self):
         """Rebuild balances and orders from original events. Never repair silently."""
         with transaction(self.engine) as db:

@@ -12,6 +12,8 @@ For an offline preview, open **Sample.html**. Saved HTML exports contain a ficti
 
 ## Try a three-minute demo
 
+The [Live stream tab](STREAMING.md) shows the committed outcomes of these actions. Open it to test reconnects or compare a CSV snapshot against the same account.
+
 - Select INFY. Place a limit buy for 3 shares at ₹1,000.50. On the default fictional feed the order rests and reserves ₹3,001.50.
 - Under **Simulate a quote**, choose INFY, enter ₹1,000.19 and volume 1. One share fills. Cancel the remaining two shares to release ₹2,001.00. The price improvement releases another ₹0.31 at the time of the fill.
 - Inspect **Positions** and the ledger. Select an order ID to see just its entries. Use **Reconcile account** to compare the stored projection and SQL postings with a replay of the original events.
@@ -88,12 +90,13 @@ Open the [OpenAPI schema](http://127.0.0.1:8787/openapi.json) or [health endpoin
 | POST /halt | enabled boolean |
 | POST /limits | max_order, max_symbol, max_gross and daily_loss |
 | GET /reconcile | Compare replayed decisions, account snapshot and SQL postings |
+| POST /statement | Compare a local CSV with the paper account. Supply csv_text and the CSRF header. This read-only operation needs no idempotency key. |
 
 Send JSON with the current `X-Edge-CSRF` token and a unique `Idempotency-Key` on every paper POST. Reuse the exact key and payload on retry. The original receipt is returned alongside the current account. Reusing a key for different instructions returns HTTP 409. Business declines also return 409 and are recorded. Invalid payloads return 422. The service trusts a single local user. The token and origin checks guard browser requests but provide no user authentication. Other local processes can access this service. Keep it on loopback and never publish its port to the internet.
 
 Each decision runs in one transaction. PostgreSQL takes a row lock on the account. SQLite acquires the write lock before reading balances. A unique account and intent constraint prevents a retry from creating another fill. One database transaction stores the new projection, the event and any postings. The application appends events and postings without updating prior entries. Database administrators retain write privileges. [PostgreSQL locking](https://www.postgresql.org/docs/16/explicit-locking.html) · [SQLAlchemy SQLite transactions](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html)
 
-Reconciliation is internal. It replays stored instructions and checks the normalized journal. It does not import broker statements or repair discrepancies. The single-process design keeps a full JSON account projection and replays history on demand. It is intended for modest personal workloads. Retain a backup before changing the execution model or migrating the schema.
+The internal replay checks stored instructions and the normalized journal. A separate statement check accepts normalized CSV data. Neither comparison changes the ledger. The single-process design keeps a full JSON account projection and replays history periodically and on demand. It is intended for modest personal workloads. Retain a backup before changing the execution model or migrating the schema.
 
 ## Tests
 

@@ -2,6 +2,12 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Live stream · WebSockets and reconciliation
+
+Start **PaperDesk.cmd** and open [Live stream](http://127.0.0.1:8787/#stream). The six-stock demo needs neither a broker session nor a Redis server. The tab shows quote freshness, reconnects, paper decisions and ledger replay. Compare a normalized cash and positions CSV locally. Paper execution stays independent of the streaming tape.
+
+See [streaming setup and data sources](STREAMING.md) for the optional Redis Streams worker, the direct Kite Connect and Monetry feeds, delayed public snapshots, and the optional Compose overlay. The saved HTML files contain a fictional, read-only stream.
+
 ## Paper Desk · FastAPI and portfolio risk
 
 Open **PaperDesk.cmd** on Windows and visit [the paper dashboard](http://127.0.0.1:8787/). Start with ₹1,00,000 in a fictional account, enter a market, limit or stop order, change the simulated price and available volume, then inspect the double-entry ledger and reconcile the account. Orders and limits persist locally. The first launch in a fresh folder downloads Python dependencies.

@@ -1,5 +1,7 @@
 # Optional Docker setup
 
+The default stack uses memory for WebSocket events. See [the Redis overlay](STREAMING.md#optional-compose-overlay) to add a private Redis Streams service. You can also run the full dashboard without Docker using **PaperDesk.cmd**.
+
 Use **PaperDesk.cmd** on Windows for a local Python session. Docker is optional. Choose this setup to demonstrate the dashboard and an isolated PostgreSQL 16 paper account together. You can leave the machine's own PostgreSQL services running.
 
 This configuration starts FastAPI with fictional prices and a separate paper account. It has no published database port. The dashboard binds to the host's loopback address on port 8787. Stop another Edge Desk instance using that port before starting Compose. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)

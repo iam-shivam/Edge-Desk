@@ -68,9 +68,10 @@ def mon_status():
 def option_data():
     return {s:options_flow.snapshot(s) for s in ('NIFTY','BANKNIFTY')}
 
-def ticker():
+def ticker(observer=None):
     def receive(values):
         with LOCK: STATE['ticks'].update(values)
+        if observer is not None: observer(values)
     while True:
         try: feeds.ticks(receive)
         except Exception: pass
@@ -127,7 +128,7 @@ def run_jobs(a):
             bot_status(ch,dict(status='Starting',scheduled=ch in a.updates,subscribed=False,latest='Pending'))
         private_bots.launch(a.bots,a.updates,bot_status)
         for job in jobs: threading.Thread(target=cycle,args=job,daemon=True).start()
-        threading.Thread(target=ticker,daemon=True).start()
+        threading.Thread(target=ticker,args=(getattr(a,'observe_quotes',None),),daemon=True).start()
 
 def payload():
     with LOCK:
@@ -136,8 +137,10 @@ def payload():
 def page(snapshot=False):
     doc=(ROOT/'index.html').read_text(encoding='utf8')
     if snapshot:
-        import paper_seed
-        put(paperExample=paper_seed.example())
+        import paper_seed, market_pipe
+        put(paperExample=paper_seed.example(),streamExample=market_pipe.example())
+        doc=doc.replace('<script src="/streaming.js"></script>','<script>'+(ROOT/'streaming.js').read_text(encoding='utf8')+'</script>')
+        doc=doc.replace('<link rel="stylesheet" href="/streaming.css">','<style>'+(ROOT/'streaming.css').read_text(encoding='utf8')+'</style>')
         doc=doc.replace('<script src="/trading.js"></script>','<script>'+(ROOT/'trading.js').read_text(encoding='utf8')+'</script>')
         doc=doc.replace('<link rel="stylesheet" href="/trading.css">','<style>'+(ROOT/'trading.css').read_text(encoding='utf8')+'</style>')
         doc=doc.replace('<script src="/quant.js"></script>','<script>'+(ROOT/'quant.js').read_text(encoding='utf8')+'</script>')
@@ -185,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception: return self.send_error(503)
         elif self.path=='/api/health':
             with LOCK: body,kind=json.dumps(STATE['health']),'application/json'
-        elif self.path in ('/style.css','/app.js','/quant.js','/trading.js','/trading.css'):
+        elif self.path in ('/style.css','/app.js','/quant.js','/trading.js','/trading.css','/streaming.js','/streaming.css'):
             body=(ROOT/self.path[1:]).read_text(encoding='utf8')
             kind='text/css' if self.path.endswith('css') else 'text/javascript'
         else: return self.send_error(404)
