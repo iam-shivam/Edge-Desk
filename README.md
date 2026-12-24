@@ -17,6 +17,14 @@ Run commands from the repository root. Start **TeamDesk.cmd** for the signed-in 
 
 See the [developer guide](docs/PROJECT_STRUCTURE.md) for the package map, test commands and storage locations.
 
+## Corporate actions and portfolio NAV
+
+Back up existing paper databases before the first launch. Migration 0016 adds action terms, review history, payment receipts and valuation snapshots. **PaperDesk.cmd** starts the personal dashboard and **TeamDesk.cmd** enables independent approval. Both run locally on SQLite. Docker is optional.
+
+- [Corporate actions](http://127.0.0.1:8787/#corporate-actions) reconstructs delivered shares on the record date, previews dividends, bonuses and forward splits, and schedules approved paper credits. See the [entitlement guide](docs/ENTITLEMENTS.md) and [example CSV](examples/actions.example.csv).
+- [Portfolio NAV](http://127.0.0.1:8787/#nav) reconciles cash, outstanding deliveries, dividend rights and marked holdings. Preview prices, save a dated valuation and inspect returns, drawdown and each symbol's contribution. See [portfolio accounting](docs/PORTFOLIO_NAV.md).
+- [Run the end-to-end demo](docs/ASSET_SERVICING.md) to investigate a short payment and replay worker failures. The [offline sample](Sample.html#corporate-actions) includes fictional examples for both pages.
+
 ## Trade reconciliation and charges
 
 Open [Trades & charges](http://127.0.0.1:8787/#trades) in Paper Desk or Team Desk. Select an IST date, check the brokerage and tax schedule, then export a paper CSV or preview a normalized external tradebook. Confirm to record the comparison. Team Desk routes discrepancies to the reconciliation inbox for independent review.

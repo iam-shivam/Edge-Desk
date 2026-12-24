@@ -25,6 +25,7 @@ PROTECTED = frozenset((
 ))
 # Explicit allow lists. Registering a new route alone does not make it available.
 READ = {
+    "/api/v1/corporate-actions": BOOK, "/api/v1/nav": BOOK,
     "/api/v1/trades": BOOK,
     "/api/v1/daily-close": BOOK, "/api/v1/cases": BOOK,
     "/api/v1/keys": ALL, "/api/v1/usage": ALL, "/api/v1/workspaces": ALL,
@@ -38,6 +39,8 @@ READ = {
     AUTH + "/sessions": ALL,
 }
 WRITE = {
+    "/api/v1/corporate-actions/import": SETTLE,
+    "/api/v1/nav/preview": BOOK, "/api/v1/nav/snapshot": CONTROL,
     "/api/v1/trades/settings": CONTROL,
     "/api/v1/trades/preview": SETTLE, "/api/v1/trades/import": SETTLE,
     "/api/v1/daily-close/policy": CONTROL, "/api/v1/daily-close/retry": CONTROL,
@@ -60,6 +63,8 @@ WRITE = {
 
 def permitted(method, path, role):
     if method == "GET":
+        if re.fullmatch(r"/api/v1/nav/snapshots/[1-9][0-9]*", path):
+            return role in BOOK
         if re.fullmatch(r"/api/v1/trades/batches/[1-9][0-9]*", path):
             return role in BOOK
         if re.fullmatch(r"/api/v1/ops/events/[0-9a-f]{32}", path):
@@ -70,6 +75,10 @@ def permitted(method, path, role):
             return role in BOOK
         return role in READ.get(path, ())
     if method == "POST":
+        if re.fullmatch(r"/api/v1/corporate-actions/[1-9][0-9]*/(amend|freeze|reconcile)", path):
+            return role in SETTLE
+        if re.fullmatch(r"/api/v1/corporate-actions/[1-9][0-9]*/(approve|return|cancel|process)", path):
+            return role in CONTROL
         if re.fullmatch(r"/api/v1/cases/[1-9][0-9]*/(assign|note|submit)", path):
             return role in SETTLE
         if re.fullmatch(r"/api/v1/cases/[1-9][0-9]*/(review|reopen)", path):

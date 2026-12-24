@@ -152,6 +152,16 @@ class PostTradeStore:
         if params["revision"] != paper["revision"] or params["version"] != len(history):
             raise paper_store.Conflict("Paper account or settlement book changed. Refresh and review.")
         current = posttrade.report(paper, self.source, today, history, params["as_of"])
+        if op == "action":
+            # Reserve announced benefits so a manual posting cannot duplicate
+            # an upcoming payment or count alongside a frozen receivable.
+            # Only this operation requires the new action register. Older
+            # settlement journals must remain readable during migration.
+            c = Table("edge_actions", MetaData(), autoload_with=db, resolve_fks=False).c
+            terms = db.scalars(select(c.terms).where(c.account == self.source, c.active_key.is_not(None)))
+            if any(t["symbol"] == params["symbol"] and t["kind"] == params["kind"]
+                   and params["as_of"] in (t["record_date"], t["payment_date"]) for t in terms):
+                raise ValueError("This benefit is managed in Corporate actions.")
         event, statement = posttrade.change(current, op, params)
         event["at"] = clock.isoformat()
         if scheduled:

@@ -21,7 +21,8 @@ The service replays paper commands in revision order and compares decisions, led
 - **Settled cash + receivable − payable** must equal **paper cash + dividends + signed adjustments**.
 - **Settled cash + remaining settled cost** must equal **opening cash + realized settlement P&L + dividends + signed adjustments**.
 - **Base settled quantity + outstanding net quantity** must match the paper position. Hypothetical split and bonus shares appear separately. Delivered quantity includes them.
-- A dividend credits the entered rupees per delivered share. A split specifies new shares per original share. A bonus specifies additional shares per existing share. Split and bonus entries preserve total cost. Only working dates and fully delivered holdings qualify. Fractional entitlements and repeated actions of the same type on the same stock and date are rejected. These are simulated entries using user inputs. No entitlement changes trading marks, order limits or paper buying power.
+- A manual dividend credits the entered rupees per delivered share. A split specifies new shares per original share. A bonus specifies additional shares per existing share. Split and bonus entries preserve total cost. Manual actions require working dates and fully delivered holdings. Fractional entitlements and repeated manual actions of the same type on the same stock and date are rejected. No entitlement changes trading marks, order limits or paper buying power.
+- [Corporate actions](ENTITLEMENTS.md) adds a separate announcement and approval workflow. It freezes past eligibility and posts the approved benefit on or after its due date. Use only one workflow per benefit. A share award after selling the original lot can leave shares with zero remaining cost. A zero-cost statement row is valid only for a known holding with zero basis.
 
 ## Statement format
 

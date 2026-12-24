@@ -25,6 +25,7 @@ class CloseSupervisor:
         self._closing = False
         self._task = None
         self._live = {HOME: home}
+        self._pending_actions = set()
         self._reports = {}
         self._last_scan = None
         self._healthy = True
@@ -60,6 +61,11 @@ class CloseSupervisor:
 
     def record(self, target, report):
         # No balances, discrepancy counts, names, notes or per-user data cross books.
+        if "_pending_actions" in report:
+            if report["_pending_actions"]:
+                self._pending_actions.add(target)
+            else:
+                self._pending_actions.discard(target)
         last = report["jobs"][0] if report["jobs"] else {}
         enabled = report["enabled"]
         status = last.get("status", "waiting") if enabled else "disabled"
@@ -67,16 +73,31 @@ class CloseSupervisor:
 
     @staticmethod
     def _visit(service):
+        servicing = getattr(service, "servicing", None)
+        if servicing:
+            servicing.run_due()
         service.run_once()
-        return service.overview()
+        return dict(service.overview(), _pending_actions=bool(servicing and servicing.pending()))
 
-    @staticmethod
-    def _cold_store(book):
+    def _cold_store(self, book):
         book.start()
         settlement = PostTradeStore(book.engine, book.source)
         settlement.start()
         service = DailyClose(book, settlement)
         service.start()
+        if getattr(self.home, "servicing", None):
+            import secrets
+            from edgedesk.accounts.identity_store import IdentityStore
+            from edgedesk.settlement.servicing_store import ServicingStore
+            # Cold accounts have no HTTP sessions. Recheck the actual maker
+            # and checker inside the tenant's identity realm before payment.
+            servicing = ServicingStore(book, settlement)
+            servicing.start()
+            if servicing.pending():
+                identity = IdentityStore(book.engine, book.source, secrets.token_bytes(48))
+                identity.start()
+                servicing.identity = identity
+                service.servicing = servicing
         return service
 
     async def _inspect(self, target):
@@ -95,7 +116,7 @@ class CloseSupervisor:
             if service is not None:
                 self.record(target, await asyncio.to_thread(self._visit, service))
                 return
-            if self._reports.get(target, {}).get("status") == "disabled":
+            if target not in self._pending_actions and self._reports.get(target, {}).get("status") == "disabled":
                 # A local policy change requires a live session, and will wake us.
                 return
             book = await asyncio.to_thread(self.directory.open_book, slot)

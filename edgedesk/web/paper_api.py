@@ -28,6 +28,9 @@ from edgedesk.backtesting import replay_api
 from edgedesk.backtesting import experiment_api
 from edgedesk.settlement import posttrade_api
 from edgedesk.settlement import trade_api
+from edgedesk.settlement import servicing_api
+from edgedesk.settlement.servicing_store import ServicingStore
+from edgedesk.settlement.nav_store import NavStore
 from edgedesk.settlement.trade_store import TradeStore, TradeWorker
 from edgedesk.settlement import close_api
 from edgedesk.settlement.daily_close import DailyClose
@@ -222,6 +225,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         cases = case_store.CaseStore(store, settlement, identity, approvals)
     trades = TradeStore(store, settlement, cases if team else None)
     trade_worker = TradeWorker(trades)
+    daily.servicing = ServicingStore(store, settlement, identity if team else None, cases if team else None)
+    nav = NavStore(daily.servicing)
     if _hub is None:
         supervisor = CloseSupervisor(daily, store.clock, hub.directory if team else None,
                                      hub.startup if team else None)
@@ -253,6 +258,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         if team:
             await run_in_threadpool(cases.start)
         await run_in_threadpool(trades.start)
+        await run_in_threadpool(daily.servicing.start)
         await run_in_threadpool(queue.start)
         worker = None
         trade_worker.start()
@@ -303,7 +309,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 await run_in_threadpool(dispatcher.stop)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.10", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.11", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.team = team
     app.state.daily_close = daily
@@ -343,6 +349,9 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     app.state.trades = trades
     app.state.trade_worker = trade_worker
     app.include_router(trade_api.router(trades, trade_worker, token))
+    app.state.servicing = daily.servicing
+    app.state.nav = nav
+    app.include_router(servicing_api.router(daily.servicing, nav, token))
     app.state.telemetry = telemetry
     app.state.outbox = queue
     app.state.outbox_worker = dispatcher
@@ -435,6 +444,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 limit = 327680 if path.endswith("/submit") else 32768
             if path in (trade_api.BASE + "/preview", trade_api.BASE + "/import"):
                 limit = 327680
+            if path.startswith(servicing_api.ACTIONS + "/") and path.endswith(("/import", "/amend")):
+                limit = 98304
             if path == access.QUEUE:
                 limit = 16384
             if not length.isdecimal() or len(length)>6 or int(length) > limit:
@@ -443,7 +454,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 return JSONResponse({"detail":"Expected application/json."}, status_code=415)
             if (team or path.startswith((API, DERIV, risk_api.BASE, replay_api.BASE,
                                          experiment_api.BASE, posttrade_api.BASE, operations_api.BASE,
-                                         close_api.BASE, trade_api.BASE))) and not secrets.compare_digest(
+                                         close_api.BASE, trade_api.BASE, servicing_api.ACTIONS,
+                                         servicing_api.NAV))) and not secrets.compare_digest(
                     request.headers.get("x-edge-csrf","").encode(), token.encode()):
                 return JSONResponse({"detail":"Refresh the paper desk before submitting."}, status_code=403)
         response = await call_next(request)

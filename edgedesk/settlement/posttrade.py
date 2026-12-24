@@ -102,7 +102,7 @@ def _deliver(position, fill):
     if qty < held:
         # A simulated split can reduce average basis below one paise. Keep
         # the last paise with the open position until the last share leaves.
-        basis = min(basis, position["settled_cost"] - 1)
+        basis = min(basis, max(0, position["settled_cost"] - 1))
     position["settled_qty"] -= qty
     position["settled_cost"] -= basis
     return amount, amount - basis
@@ -255,6 +255,35 @@ def change(r, op, params):
             if shortage:
                 raise ValueError("The correction would overdraw settled cash or outstanding obligations.")
         event.update(reason=reason, cash_delta=amount, message=f"Cash correction {amount:+d} paise. {reason}")
+    elif op == "entitlement":
+        # Internal only. The servicing store holds the account lock and has
+        # verified the signatories. Never derive eligibility from today's lot.
+        from edgedesk.settlement import entitlements
+        terms = params["terms"]
+        evidence = entitlements.evaluate(r, terms, frozen=params["frozen"])
+        if evidence["status"] != "eligible":
+            raise ValueError(evidence["reason"])
+        if not r["working_day"] or day != r["today"] or day < terms["payment_date"]:
+            raise ValueError("An approved paper payment requires a due working day.")
+        sym, kind = terms["symbol"], terms["kind"]
+        if any(e.get("reference") == terms["reference"] or (
+                e["kind"] == kind and e.get("symbol") == sym and
+                (e.get("record_date") == terms["record_date"] or
+                 (not e.get("reference") and e["as_of"] in (day, terms["payment_date"]))))
+                for e in r["events"]):
+            raise ValueError("A matching benefit already exists in the settlement book.")
+        event.update(kind=kind, symbol=sym, eligible_qty=evidence["held"],
+                     reference=terms["reference"], record_date=terms["record_date"],
+                     payment_date=terms["payment_date"],
+                     message=f"{sym} {kind.lower()} for {evidence['held']} record-date shares.")
+        if kind == "DIVIDEND":
+            event.update(amount=terms["amount"], cash_delta=evidence["cash_delta"])
+        else:
+            held = next(p["delivered_qty"] for p in r["positions"] if p["symbol"] == sym)
+            if held + evidence["share_delta"] > 100_000_000:
+                raise ValueError("The resulting delivered quantity exceeds the paper limit.")
+            event.update(numerator=terms["numerator"], denominator=terms["denominator"],
+                         share_delta=evidence["share_delta"])
     elif op == "action":
         sym, kind = params["symbol"], params["kind"]
         if not r["working_day"]:

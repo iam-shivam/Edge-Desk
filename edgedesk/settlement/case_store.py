@@ -55,6 +55,7 @@ class CaseStore:
             self.cases = Table("edge_recon_cases", meta, autoload_with=db)
             self.receipts = Table("edge_recon_receipts", meta, autoload_with=db)
             self.batches = Table("edge_trade_batches", meta, autoload_with=db)
+            self.benefits = Table("edge_actions", meta, autoload_with=db, resolve_fks=False)
 
     def _snapshot(self, db):
         # Use the OMS lock and verified settlement history. A fill or adjustment
@@ -84,6 +85,9 @@ class CaseStore:
         b = self.batches.c
         trades = {row.case_id: row for row in db.execute(select(b.case_id, b.id, b.trade_date)
                   .where(b.account == self.source, b.case_id.in_(ids)))}
+        a = self.benefits.c
+        benefits = dict(db.execute(select(a.case_id, a.reference).where(
+            a.account == self.source, a.case_id.in_(ids))).all())
         events = select(r.case_id, r.event).where(r.account == self.source, r.version.is_not(None),
                                                    r.case_id.in_(ids)).order_by(r.case_id, r.version)
         for case_id, event in db.execute(events):
@@ -100,6 +104,8 @@ class CaseStore:
             public = {k:v for k,v in row.items() if k not in ("account","statement_digest","recheck")}
             if trade := trades.get(row["id"]):
                 public.update(trade_batch_id=trade.id, trade_date=trade.trade_date)
+            if row["id"] in benefits:
+                public.update(benefit_reference=benefits[row["id"]])
             items.append(dict(public, actions=_actions(row, actor), severity="high" if high else "normal",
                               stale=stale, history=history[row["id"]], age_hours=round(age/3600, 1),
                               escalated=not row["resolved"] and age >= 86400))
@@ -118,7 +124,8 @@ class CaseStore:
         # Shared rules compare settled cash, delivered units and total basis.
         # Whitespace, line order and equivalent decimal formats do not affect identity.
         _, result = posttrade.change(report, "statement", body)
-        fingerprint = _digest(statement_check._parse(body["csv_text"]))
+        zero_basis = {p["symbol"] for p in report["positions"] if p["delivered_qty"] and not p["settled_cost"]}
+        fingerprint = _digest(statement_check._parse(body["csv_text"], zero_basis))
         return result["differences"], fingerprint
 
     def _import(self, db, actor, report, now, body):
@@ -151,6 +158,25 @@ class CaseStore:
                      message="Trade reconciliation case opened.")
         db.execute(self.receipts.insert().values(account=self.source, actor_id=actor["id"],
             request_key=f"trade:{batch['id']}", fingerprint=fingerprint, case_id=case_id,
+            version=1, event=event))
+        return case_id
+
+    def open_benefit(self, db, actor, item, report, now, cash, shares):
+        ref, evidence = item["reference"], item["frozen"]
+        amount, qty = evidence["cash_delta"], evidence["share_delta"]
+        delta = dict(symbol=item["terms"]["symbol"], reason=f"Credit for {ref}",
+                     account_qty=qty, statement_qty=shares, account_paise=amount,
+                     statement_paise=cash, delta_qty=shares-qty, delta_paise=cash-amount)
+        digest = _digest(["benefit", item["id"], ref, cash, shares])
+        inserted = db.execute(self.cases.insert().values(
+            account=self.source, as_of=report["as_of"], statement_digest=digest,
+            opening_revision=report["revision"], opening_version=report["version"],
+            differences=[delta], maker=actor["username"], version=1, state="open", created=now, updated=now))
+        case_id = inserted.inserted_primary_key[0]
+        event = dict(action="import", state="open", at=now, actor=actor["username"],
+                     note=f"Reported benefit differs for {ref}.", message="Credit discrepancy opened.")
+        db.execute(self.receipts.insert().values(account=self.source, actor_id=actor["id"],
+            request_key=f"benefit:{item['id']}", fingerprint=digest, case_id=case_id,
             version=1, event=event))
         return case_id
 
@@ -197,7 +223,21 @@ class CaseStore:
             batch = db.execute(select(b.trade_date, b.settings, b.settings_version, b.summary).where(
                 b.account == self.source, b.case_id == case_id)).mappings().first()
             replacement_id = body.get("replacement_batch_id")
-            if batch:
+            a = self.benefits.c
+            benefit = db.execute(select(self.benefits).where(
+                a.account == self.source, a.case_id == case_id)).mappings().first()
+            if benefit:
+                if (body.get("approval_id") or replacement_id or
+                        body["csv_text"].strip().upper() != benefit["reference"]):
+                    raise ValueError("Confirm only the corporate action reference for this case.")
+                frozen = benefit["frozen"]
+                if (_balance(report) != _balance(body) or not report["audit"]["ok"]
+                        or benefit["reported_cash"] != frozen["cash_delta"]
+                        or benefit["reported_shares"] != frozen["share_delta"]):
+                    raise Conflict("Refresh the book and reconcile the corrected credit in Corporate actions.")
+                fingerprint = _digest([benefit["id"], benefit["version"], frozen])
+                event.update(benefit_reference=benefit["reference"], credit_version=benefit["version"])
+            elif batch:
                 if _balance(report) != _balance(body):
                     raise Conflict("The book changed. Refresh and check the tradebook again.")
                 replacement = None

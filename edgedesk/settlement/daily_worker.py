@@ -18,7 +18,7 @@ from edgedesk.accounts import team_access
 from edgedesk.accounts.tenant_directory import Directory
 
 
-def run(book, workspace=None):
+def run(book, workspace=None, *, include_entitlements=False):
     """For a stopped installation. Use the same scheduler and account policy as FastAPI."""
     engine = book.engine
     if book.dialect == "sqlite" and not Path(engine.url.database).is_file():
@@ -44,6 +44,10 @@ def run(book, workspace=None):
     settlement.start()
     daily = DailyClose(book, settlement, identity)
     daily.start()
+    if include_entitlements:
+        from edgedesk.settlement.servicing_store import ServicingStore
+        daily.servicing = ServicingStore(book, settlement, identity)
+        daily.servicing.start()
     supervisor = CloseSupervisor(daily, book.clock, directory)
     asyncio.run(supervisor.scan())
     result = supervisor.describe(True)
@@ -56,6 +60,8 @@ def main():
     parser = argparse.ArgumentParser(description="Check today's audit schedule once with the web server stopped.")
     parser.add_argument("--team", action="store_true", help="Include the selected team and its active books")
     parser.add_argument("--workspace", default="default")
+    parser.add_argument("--include-entitlements", action="store_true",
+                        help="Also freeze record dates and process previously approved paper benefits")
     parser.add_argument("--source", choices=("demo", "public", "monetry", "kite"), default="demo")
     args = parser.parse_args()
     if not args.team and args.workspace != "default":
@@ -63,7 +69,8 @@ def main():
     try:
         engine = team_access.workspace_engine(args.workspace) if args.team else database_engine()
         try:
-            result = run(PaperStore(engine, args.source), args.workspace if args.team else None)
+            result = run(PaperStore(engine, args.source), args.workspace if args.team else None,
+                         include_entitlements=args.include_entitlements)
         finally:
             engine.dispose()
     except (SQLAlchemyError, RuntimeError, ValueError, LookupError):

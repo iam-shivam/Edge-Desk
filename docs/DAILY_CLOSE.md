@@ -2,6 +2,8 @@
 
 The same inbox also accepts [trade-level exceptions](TRADE_RECONCILIATION.md). For those cases submit a corrected tradebook for the original trade date. Balance statements apply only to settled-book cases.
 
+For [corporate action discrepancies](ASSET_SERVICING.md), record the corrected credit in Corporate actions and confirm its reference in the inbox. The audit worker remains read-only for benefits by default. The separate payment sweep runs in the paper dashboard or when the headless command includes `--include-entitlements`. Only an explicitly approved paper benefit can be posted.
+
 Edge Desk can check the settled paper book after the trading day and keep a record of discrepancies until a second person reviews the evidence. These are paper workflows. Scheduled work cannot trade, deliver securities, change cash balances, approve corrections or resolve cases.
 
 ## Start locally

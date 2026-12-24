@@ -1,0 +1,94 @@
+/* Corporate action register and point-in-time valuations */
+.sv{container-type:inline-size}
+.sv .cl-metric strong{font-size:clamp(18px,2.25cqw,26px);margin:4px 0}
+.sv .cl-metric small{line-height:1.45}
+.sv .cl-value small{display:block;white-space:normal;font-size:11px}
+.sv .sv-valuation .cl-heading{margin-bottom:6px}
+.sv .sv-valuation .cl-heading h2{font-size:14px}
+.sv .sv-nav-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(310px,2fr);gap:16px}
+.sv .ops-spec strong{font-weight:600}
+.sv .sv-nav-grid .ops-spec>div:last-child{margin-top:6px;color:var(--a)}
+.sv .sv-nav-grid .ops-spec>div:last-child strong{color:var(--a);font-size:18px}
+.sv .sv-nav-grid .ops-spec>div:nth-child(4){background:#1c2a3c;padding:8px 10px;border-radius:6px;border:0}
+.sv #sv-curve{display:flex;flex-flow:column}
+.sv #sv-curve button{padding:5px 10px}
+.sv #sv-curve>small{margin-top:9px}
+.sv .sv-range{display:flex;flex-wrap:wrap;gap:18px}
+.sv .sv-curve{display:block;width:100%;flex:1;min-height:130px;overflow:visible}
+.sv .sv-curve circle:hover{fill:white;stroke:var(--a);stroke-width:4px}
+.sv .sv-empty{margin:auto;text-align:center;padding:18px}
+.sv .sv-empty strong{font-size:24px;color:var(--a)}
+.sv .sv-receipt,.sv .sv-equation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:10px;gap:14px;background:#0d1826;padding:16px;margin:16px 0}
+.sv .sv-receipt>div,.sv .sv-equation>div{display:flex;flex-direction:column;justify-content:center;min-width:0;gap:4px}
+.sv .sv-receipt>div+div,.sv .sv-equation>div+div{border-left:1px solid #2a3c51;padding-left:14px}
+.sv .sv-receipt strong{font-size:clamp(15px,1.65cqw,20px);font-weight:600;letter-spacing:-.02em}
+.sv #sv-detail .sv-receipt>div:nth-child(2) strong{font-size:14px}
+.sv #sv-detail .sv-receipt>div:last-child strong{color:var(--a)}
+.sv .sv-equation{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:0}
+.sv .sv-equation>div>span{color:var(--mute);font-size:12px}
+.sv .sv-equation strong{font-size:14px}
+.sv .sv-impact{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px}
+.sv .sv-impact>div{position:relative;flex:0 1 115px;height:6px;background:#1e2e40;border-radius:4px}
+.sv .sv-impact>div:before{content:"";position:absolute;left:50%;background:#7e97b2;height:12px;top:-3px;width:1px}
+.sv .sv-impact>div>span{position:absolute;top:0;bottom:0;background:var(--a);border-radius:4px}
+.sv .sv-impact>span{min-width:92px;text-align:right}
+.sv .sv-datestrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0;list-style:none;margin:15px 0 22px}
+.sv .sv-datestrip li{min-width:0;position:relative;padding:20px 6px 0 0;font-size:13px}
+.sv .sv-datestrip li::before{content:"";position:absolute;top:6px;left:0;right:0;height:2px;background:#35455a}
+.sv .sv-datestrip li::after{content:"";position:absolute;top:2px;left:0;width:6px;height:6px;border:2px solid #6b829e;border-radius:50%;background:var(--panel)}
+.sv .sv-datestrip li:last-child::before{background:transparent}
+.sv .sv-datestrip li.sv-past::before{background:#2d7068}
+.sv .sv-datestrip li.sv-past:last-child::before{background:transparent}
+.sv .sv-datestrip li.sv-past::after{border-color:var(--a);background:var(--a)}
+.sv .sv-datestrip strong{display:block;margin-top:4px;font-weight:600}
+.sv #sv-detail{scroll-margin-top:14px;min-width:0}
+.sv #sv-detail>.ops-spec{margin-bottom:18px}
+.sv #sv-detail .ops-spec+.actions,.sv #sv-detail .side-note+.actions{margin-top:16px}
+.sv .cl-list small{white-space:normal}
+.sv .cl-list button strong{font-weight:600}
+.sv .cl-list button .row:last-child strong{color:#b1d8e6;font-size:12px}
+.sv #sv-detail details summary,.sv .sv-marks summary{color:var(--a);font-weight:600}
+.sv .sv-editor,.sv #sv-new details details{margin-top:18px;padding-top:12px;border-top:1px solid var(--border)}
+.sv #sv-new details details summary{font-size:13px}
+.sv #sv-new summary+small,.sv .sv-editor>small{display:block;margin:10px 0}
+.sv .sv-terms{display:flex;gap:8px;min-width:0}
+.sv .sv-terms>label{flex:1}
+.sv .sv-dates label:has(input[type=date]){display:grid;align-items:start}
+.sv .sv-dates input{width:100%;min-height:38px}
+.sv .sv-marks label{align-content:start}
+.sv #sv-confirm{margin:18px 0 0;scroll-margin-block:15px}
+.sv #sv-confirm pre{max-height:220px;overflow:auto;white-space:pre}
+.sv #sv-lookup{margin-top:15px;align-items:end}
+.sv #sv-lookup input{max-width:145px}
+.sv #sv-lookup button{padding-block:9px}
+.sv .ops-review strong{line-height:1.55}
+@container(max-width:850px){
+ .sv .sv-nav-grid{grid-template-columns:minmax(0,1fr);gap:0}
+ .sv .cl-grid{grid-template-columns:minmax(0,1fr);gap:0}
+ .sv .cl-list{max-height:315px}
+ .sv .sv-editor .ops-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container(max-width:640px){
+ .sv .sv-datestrip{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+ .sv .sv-datestrip li{padding:0 0 0 15px}
+ .sv .sv-datestrip li::before{display:none}
+ .sv .sv-datestrip li::after{top:5px}
+ .sv .sv-equation,.sv .sv-receipt{grid-template-columns:minmax(0,1fr);gap:9px;padding:13px}
+ .sv .sv-equation>div,.sv .sv-receipt>div{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+ .sv .sv-equation>div+div,.sv .sv-receipt>div+div{border:0;padding-left:0}
+ .sv .sv-equation strong,.sv .sv-receipt strong{text-align:right}
+ .sv .sv-equation>div>span,.sv .sv-receipt small{flex-shrink:0}
+ .sv .sv-impact>div{display:none}
+ .sv .cl-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .sv .cl-metric strong{font-size:17px}
+ .sv .cl-list{max-height:264px}
+ .sv .sv-editor .sv-terms{grid-column:1/-1}
+ .sv .sv-editor .ops-fields{gap:10px}
+ .sv .sv-editor .ops-fields:not(.sv-dates) label:has(select[name=kind]){grid-column:1/-1}
+}
+@container(max-width:355px){
+ .sv .sv-editor .ops-fields{grid-template-columns:minmax(0,1fr)}
+ .sv .cl-metrics{grid-template-columns:minmax(0,1fr)}
+ .sv .cl-metric{padding:10px}
+ .sv .sv-equation>div,.sv .sv-receipt>div{flex-wrap:wrap}
+}

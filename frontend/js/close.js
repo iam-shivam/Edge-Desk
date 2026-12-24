@@ -135,8 +135,9 @@ const closeDesk=(()=>{
     value(x.statement_qty,x.statement_paise),`<strong>${x.delta_paise>0?'+':''}${cash(x.delta_paise)}</strong>`+
      (stock?`<small>${x.delta_qty>0?'+':''}${n(x.delta_qty)} shares</small>`:'')]
   })
-  const label=trade?'Tradebook · '+esc(item.trade_date):'Original differences'
-  const note=trade?`Tradebook minus paper fills. Purchases add shares and reduce cash. ${button('batch','View batch #'+esc(trade),trade)}`:
+  const label=item.benefit_reference?'Benefit · '+esc(item.benefit_reference):trade?'Tradebook · '+esc(item.trade_date):'Original differences'
+  const note=item.benefit_reference?'Reported credit minus expected benefit. '+nav(34,'Corporate actions'):
+   trade?`Tradebook minus paper fills. Purchases add shares and reduce cash. ${button('batch','View batch #'+esc(trade),trade)}`:
    'Difference = statement minus settled book. Figures reflect the original import.'
   return `<div class="cl-diff"><h3>${label}</h3>${detailTable(['Instrument','Book',trade?'Tradebook':'Statement','Difference'],lines)}
    <small>${note}</small></div>`
@@ -153,7 +154,9 @@ const closeDesk=(()=>{
   const assign=can('assign')?form('assign',item.owner?'Reassign':'Start investigating',
    `<label>Investigator<select name="owner" required>${names.map(u=>opt(u,u,u===(item.owner||accessDesk.user()?.username))).join('')}</select></label>`,'Assign case'):''
   const note=can('note')?form('note','Investigation log','','Add note'):''
-  const recheck=can('submit')?form('submit','Request independent review',item.trade_batch_id?
+  const recheck=can('submit')?form('submit','Request independent review',item.benefit_reference?
+   `<p>Reconcile the corrected credit in Corporate actions first, then confirm the reference here.</p>
+   <label>Corporate action reference<input name="csv_text" maxlength="48" required></label>`:item.trade_batch_id?
    `<p>Attach the corrected tradebook for ${esc(item.trade_date)}. Include charges if previously reported. Use Trades &amp; charges to check the CSV format.</p>${tradeFile()}
    <label>Matching batch ID · only if rates were corrected<input name="replacement_batch_id" type="number" min="1" step="1" max="2147483647"></label>`:
    `<p>Attach a fresh statement matching the current settled book. Any adjustment must already be approved through the financial approval queue.</p>
@@ -171,6 +174,7 @@ const closeDesk=(()=>{
   if(event.owner)fields.push('Investigator · '+esc(event.owner))
   if(event.action==='submit'&&event.as_of)fields.push('Matched '+esc(event.as_of)+' · ledger r'+n(event.revision)+' · book v'+n(event.version))
   if(event.approval_id)fields.push('Correction #'+esc(event.approval_id))
+  if(event.benefit_reference)fields.push('Benefit '+esc(event.benefit_reference)+' · v'+n(event.credit_version))
   if(event.settings_version!=null)fields.push('Fee schedule v'+n(event.settings_version))
   if(event.replacement_batch_id)fields.push(button('batch','Corrected batch #'+esc(event.replacement_batch_id),event.replacement_batch_id))
   if(event.decision)fields.push(event.decision==='approve'?'Resolution approved':'Returned for investigation')

@@ -54,7 +54,8 @@ const settlementDesk=(()=>{
  }
  function corporate(r){
   const available=r.positions.filter(p=>p.delivered_qty>0&&!r.fills.some(f=>f.symbol===p.symbol&&f.status!=='SETTLED'))
-  return box('Corporate actions',`<p>Simulate an entitlement on delivered shares in this book only. Paper quotes and holdings stay unchanged.</p>
+  return box('Manual corporate actions',`<p>Simulate an entitlement on delivered shares in this book only. For scheduled events and record-date eligibility, use Corporate actions.</p>
+   ${actions(nav(34,'Corporate actions')+nav(35,'Portfolio NAV'))}
    ${live()&&accessDesk.can('risk')&&available.length?`<form data-form="action"><div class="ops-fields"><label>Stock<select name="symbol">${available.map(p=>opt(p.symbol,p.symbol+' · '+n(p.delivered_qty),false)).join('')}</select></label>
     <label>Type<select name="kind"><option value="DIVIDEND">Cash dividend</option><option value="SPLIT">Share split</option><option value="BONUS">Bonus shares</option></select></label></div>
     <div class="ops-fields" id="pt-ratio">${input('INR per delivered share','amount',1,.01,1000000,.01)}</div>
@@ -101,7 +102,7 @@ const settlementDesk=(()=>{
   const s=r.summary,a=r.audit
   return tiles([tile('Paper equity',cash(s.equity),'Marked to paper prices'),tile('Realized',pnl(s.realized),'Paper sales'),tile('Unrealized',pnl(s.unrealized),'Open paper positions'),tile('Journal postings',n(a.postings),n(a.decisions)+' decisions replayed')])+
    `<div class="half"><div>${bridge(r)}${adjustments(r)}</div>${comparison(r)}</div>${archive(r)}${holdings(r)}
-    <div class="actions">${nav(21,'← Settlement')}${nav(31,'Daily close')}${nav(32,'Reconciliation inbox')}</div>`
+    <div class="actions">${nav(21,'← Settlement')}${nav(31,'Daily close')}${nav(32,'Reconciliation inbox')}${nav(35,'Portfolio NAV')}</div>`
  }
 
  function start(){

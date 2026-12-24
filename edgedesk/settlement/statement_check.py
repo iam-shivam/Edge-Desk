@@ -15,7 +15,7 @@ MAX_ROWS = 100
 HEADER = ("symbol", "qty", "amount_inr")
 
 
-def _parse(text):
+def _parse(text, zero_basis=()):
     if not isinstance(text, str):
         raise ValueError("Expected a UTF-8 CSV statement.")
     try:
@@ -50,7 +50,7 @@ def _parse(text):
             with localcontext() as ctx:
                 ctx.prec = 28
                 paise = int(Decimal(amount) * 100)
-            if symbol != "CASH" and not paise:
+            if symbol != "CASH" and not paise and symbol not in zero_basis:
                 raise ValueError(f"Use a positive total holding cost at row {line}.")
             result[symbol] = (qty, paise)
     except csv.Error:
@@ -62,7 +62,10 @@ def _parse(text):
 
 def compare(account, csv_text):
     """Report signed differences in shares and paise, statement minus account."""
-    statement = _parse(csv_text)
+    # Shares awarded after the entire original lot was sold have no
+    # remaining acquisition cost in this simulated average-cost book.
+    statement = _parse(csv_text, {p["symbol"] for p in account["positions"]
+                                  if p["qty"] and p["cost"] == 0})
     book = {pos["symbol"]: (pos["qty"], pos["cost"]) for pos in account["positions"]}
     book["CASH"] = (0, account["summary"]["cash"])
     symbols = book.keys() | statement.keys()

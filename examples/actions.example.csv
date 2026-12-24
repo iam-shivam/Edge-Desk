@@ -1,0 +1,4 @@
+reference,symbol,kind,announcement_date,ex_date,record_date,payment_date,amount_inr,numerator,denominator
+RELIANCE-DIV-01,RELIANCE,DIVIDEND,2025-02-10,2025-02-14,2025-02-14,2025-02-21,5.00,,
+INFY-BONUS-01,INFY,BONUS,2025-02-10,2025-02-14,2025-02-14,2025-02-21,,1,2
+TCS-SPLIT-01,TCS,SPLIT,2025-02-10,2025-02-14,2025-02-14,2025-02-21,,3,2
