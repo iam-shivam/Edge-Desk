@@ -1,0 +1,31 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+set "PYTHONUTF8=1"
+set "PAPER_PY=.venv\Scripts\python.exe"
+if not exist "%PAPER_PY%" (
+    echo Preparing an isolated Python environment for Edge Desk...
+    python -m venv .venv
+    if errorlevel 1 goto error
+)
+if not exist ".venv\paper-requirements.txt" goto install
+fc /b requirements.txt ".venv\paper-requirements.txt" >nul
+if errorlevel 1 goto install
+goto launch
+:install
+echo Installing paper-trading dependencies into .venv...
+"%PAPER_PY%" -m ensurepip --upgrade
+if errorlevel 1 goto error
+"%PAPER_PY%" -m pip install --disable-pip-version-check -r requirements.txt
+if errorlevel 1 goto error
+copy /y requirements.txt ".venv\paper-requirements.txt" >nul
+:launch
+echo Starting the local simulator. No real orders.
+echo Open http://127.0.0.1:8787/ when startup completes. Press Ctrl+C to stop.
+"%PAPER_PY%" -B paper_api.py --source demo
+if errorlevel 1 goto error
+exit /b 0
+:error
+echo Cannot start Paper Desk. Check Python 3.11 or newer, dependencies and port 8787.
+pause
+exit /b 1

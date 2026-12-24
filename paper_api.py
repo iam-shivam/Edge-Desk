@@ -1,0 +1,275 @@
+"""Loopback FastAPI host for Edge Desk and its isolated paper order book."""
+import argparse
+from contextlib import asynccontextmanager
+from datetime import datetime
+import logging
+import re
+import secrets
+import threading
+from typing import Annotated, Literal
+
+from fastapi import FastAPI, HTTPException, Request, Header
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
+import uvicorn
+
+import terminal
+from paper_seed import paise
+from paper_store import Conflict, PaperStore, database_engine, fresh
+from research import ROOT, SYMS, IST
+
+log = logging.getLogger("uvicorn.error")
+API = "/api/v1/paper"
+ASSETS = {"style.css", "trading.css", "app.js", "quant.js", "trading.js"}
+Key = Annotated[str, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9_-]{1,96}$")]
+Units = Annotated[int, Field(ge=1, le=1_000_000)]
+Price = Annotated[int, Field(ge=1, le=100_000_000)]
+Limit = Annotated[int, Field(ge=1, le=1_000_000_000)]
+
+
+class Command(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class Order(Command):
+    symbol: str
+    side: Literal["BUY", "SELL"]
+    kind: Literal["MARKET", "LIMIT", "STOP"]
+    qty: Units
+    price: Price | None = None
+
+
+class Cancel(Command):
+    order_id: Annotated[int, Field(gt=0, le=2_147_483_647)]
+
+
+class Tick(Command):
+    symbol: str
+    price: Price
+    volume: Units
+
+
+class Halt(Command):
+    enabled: bool
+
+
+class Limits(Command):
+    max_order: Limit
+    max_symbol: Limit
+    max_gross: Limit
+    daily_loss: Limit
+
+
+class Preview(Command):
+    text: Annotated[str, Field(min_length=1, max_length=260)]
+
+
+def ingest(store, data, seen):
+    """Feed only fresh closes to the simulated account, once per ticker and bar."""
+    when = store.clock().isoformat()
+    for symbol in SYMS:
+        row = data.get(symbol)
+        if not row or not row.get("stamp"):
+            continue
+        try:
+            stamp = datetime.fromisoformat(row["stamp"]).astimezone(IST).isoformat()
+            if seen.get(symbol) == stamp or not fresh(stamp, when):
+                continue
+            volume = min(1_000_000, int(row["series"][-1][5]))
+            price = paise(row["price"])
+            if volume < 1 or not 1 <= price <= 100_000_000:
+                continue
+            cmd = dict(action="tick", symbol=symbol, bar=stamp, price=price, volume=volume)
+            store.submit(f"bar:{symbol}:{stamp}", cmd)
+            seen[symbol] = stamp
+        except (ArithmeticError, ValueError, KeyError, TypeError, IndexError):
+            log.warning("Invalid or revised scanner bar for %s", symbol)
+
+
+def monitor(store, stop):
+    seen = {}
+    while not stop.is_set():
+        with terminal.LOCK:
+            data = terminal.STATE.get("data", {})
+        try:
+            ingest(store, data, seen)
+        except SQLAlchemyError:
+            log.warning("Paper quote update deferred because storage is unavailable")
+        stop.wait(5)
+
+
+def create_app(source="demo", store=None, run_dashboard=True):
+    """Use one worker and one account namespace per source. Never send orders."""
+    if source not in ("demo", "public", "monetry", "kite"):
+        raise ValueError("Invalid research source")
+    if store is None:
+        store = PaperStore(database_engine(), source)
+    if store.source != source:
+        raise ValueError("Account source mismatch")
+    token = secrets.token_urlsafe(32)
+    stop = threading.Event()
+
+    @asynccontextmanager
+    async def lifespan(app):
+        await run_in_threadpool(store.start)
+        worker = None
+        try:
+            if run_dashboard:
+                args = terminal.parse(["--source", source])
+                args.model = ""
+                # Research jobs run independently. No --notify, --bots or --updates.
+                threading.Thread(target=terminal.run_jobs, args=(args,), daemon=True).start()
+                if store.scanner:
+                    worker = threading.Thread(target=monitor, args=(store, stop), daemon=True)
+                    worker.start()
+            yield
+        finally:
+            stop.set()
+            if worker:
+                worker.join(timeout=6)
+            store.engine.dispose()
+
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.0", lifespan=lifespan,
+                  docs_url=None, redoc_url=None)
+
+    @app.middleware("http")
+    async def local_only(request, call_next):
+        host = request.headers.get("host", "").lower()
+        if not re.fullmatch(r"(?:127\.0\.0\.1|localhost)(?::[0-9]{1,5})?", host):
+            return JSONResponse({"detail":"Use the local dashboard address."}, status_code=403)
+        if request.headers.get("sec-fetch-site") not in (None, "same-origin", "none"):
+            return JSONResponse({"detail":"Cross-site request denied."}, status_code=403)
+        if request.method == "POST":
+            if request.headers.get("origin") not in (None, "http://" + host):
+                return JSONResponse({"detail":"Origin denied."}, status_code=403)
+            length = request.headers.get("content-length", "")
+            if not length.isdecimal() or len(length)>5 or int(length) > 4096:
+                return JSONResponse({"detail":"Use a small JSON request."}, status_code=413)
+            if request.headers.get("content-type","").split(";")[0].lower() != "application/json":
+                return JSONResponse({"detail":"Expected application/json."}, status_code=415)
+            if request.url.path.startswith(API) and not secrets.compare_digest(
+                    request.headers.get("x-edge-csrf","").encode(), token.encode()):
+                return JSONResponse({"detail":"Refresh the paper desk before submitting."}, status_code=403)
+        response = await call_next(request)
+        response.headers.update({
+            "Cache-Control":"no-store", "X-Content-Type-Options":"nosniff",
+            "Referrer-Policy":"no-referrer",
+            "Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                                      "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"})
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request, exc):
+        field = ".".join(map(str, exc.errors()[0]["loc"]))
+        return JSONResponse({"detail": f"Invalid or missing field · {field}"}, status_code=422)
+
+    @app.exception_handler(SQLAlchemyError)
+    async def db_error(request, exc):
+        return JSONResponse({"detail":"Paper storage unavailable. Retry with the same key."}, status_code=503)
+
+    @app.get("/api/v1/health")
+    def health():
+        with store.engine.connect() as db:
+            db.execute(text("SELECT 1"))
+        return dict(status="ok", mode="paper", storage=store.dialect, source=source)
+
+    @app.get(API)
+    def portfolio():
+        return dict(store.read(), csrf=token)
+
+    @app.get(API+"/reconcile")
+    def reconcile():
+        return store.reconcile()
+
+    def transact(key, action, body):
+        command = dict(action=action, **body.model_dump(exclude_none=True))
+        if "symbol" in command and command["symbol"] not in SYMS:
+            raise HTTPException(422, "Choose a watchlist symbol.")
+        try:
+            result = store.submit("intent:" + key, command)
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if not result["accepted"]:
+            raise HTTPException(409, result["receipt"]["message"])
+        return dict(result, csrf=token)
+
+    @app.post(API+"/order")
+    def order(body: Order, key: Key):
+        """Create a simulated order, with optional limit or stop price in paise."""
+        return transact(key, "order", body)
+
+    @app.post(API+"/cancel")
+    def cancel(body: Cancel, key: Key):
+        return transact(key, "cancel", body)
+
+    @app.post(API+"/tick")
+    def tick(body: Tick, key: Key):
+        if store.scanner:
+            raise HTTPException(403, "Manual quotes are restricted to the simulated feed.")
+        return transact(key, "tick", body)
+
+    @app.post(API+"/halt")
+    def halt(body: Halt, key: Key):
+        return transact(key, "halt", body)
+
+    @app.post(API+"/limits")
+    def limits(body: Limits, key: Key):
+        return transact(key, "limits", body)
+
+    @app.get("/", include_in_schema=False)
+    def dashboard():
+        return HTMLResponse(terminal.page().replace("<body>", '<body data-paper-desk="true">'))
+
+    @app.get("/api/state")
+    def state():
+        return Response(terminal.payload(), media_type="application/json")
+
+    @app.get("/api/health")
+    def feeds():
+        with terminal.LOCK:
+            return dict(terminal.STATE["health"])
+
+    @app.get("/api/nse")
+    def nse(symbol: str, months: int):
+        if source == "demo":
+            raise HTTPException(403, "Demo mode is offline.")
+        symbol = symbol.strip().upper()
+        try:
+            terminal.nse_mcp.validate(symbol, months)
+        except ValueError as exc:
+            raise HTTPException(400, "Check the symbol and period.") from exc
+        try:
+            return terminal.nse_mcp.research(symbol, months)
+        except Exception as exc:
+            raise HTTPException(503, "NSE research unavailable.") from exc
+
+    @app.post("/api/bot-preview")
+    def preview(body: Preview):
+        if source == "demo":
+            raise HTTPException(403, "Demo mode is offline.")
+        try:
+            return {"answer": terminal.private_bots.reply(body.text.strip())}
+        except Exception as exc:
+            raise HTTPException(503, "Preview unavailable.") from exc
+
+    @app.get("/{asset}", include_in_schema=False)
+    def assets(asset: str):
+        if asset not in ASSETS:
+            raise HTTPException(404)
+        kind = "text/css" if asset.endswith(".css") else "text/javascript"
+        return Response((ROOT / asset).read_bytes(), media_type=kind)
+
+    return app
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run the paper-only Edge Desk API")
+    parser.add_argument("--port", type=int, default=8787)
+    parser.add_argument("--host", choices=("127.0.0.1", "0.0.0.0"), default="127.0.0.1")
+    parser.add_argument("--source", choices=("demo", "public", "kite", "monetry"), default="demo")
+    args = parser.parse_args()
+    uvicorn.run(create_app(args.source), host=args.host, port=args.port, proxy_headers=False)

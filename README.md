@@ -1,10 +1,16 @@
 # Edge Desk | Indian market research
 
-A personal, read-only Python service for comparing Indian equities, monitoring index options and recording simulated trades. It has no order endpoint. Alerts report a pattern in completed prices. There is no promise of profitable performance.
+A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
+
+## Paper Desk · FastAPI and portfolio risk
+
+Open **PaperDesk.cmd** on Windows and visit [the paper dashboard](http://127.0.0.1:8787/). Start with ₹1,00,000 in a fictional account, enter a market, limit or stop order, change the simulated price and available volume, then inspect the double-entry ledger and reconcile the account. Orders and limits persist locally. The first launch in a fresh folder downloads Python dependencies.
+
+Start with SQLite. PostgreSQL works directly or through [optional Docker Compose](DOCKER.md). See [setup, API and simulation rules](PAPER_DESK.md). **Sample.html** is a read-only example. **Paper trades** remains the separate historical record of the signal scanner.
 
 ## Start in two minutes
 
-1. Clone the repository or extract the ZIP into a private, trusted folder. Use Python 3.11 or newer on PATH. The core service uses only the standard library. Git is needed for the optional Monetry installation.
+1. Clone the repository or extract the ZIP into a private, trusted folder. Use Python 3.11 or newer on PATH. The original research service uses only the standard library. Git is needed for the optional Monetry installation.
 2. Open **Sample.html** for a fictional demonstration with option chains. Run **Export.cmd** to generate **Snapshot.html** locally with public market data and bot examples. Both reports are frozen. **index.html** is a server template.
 3. Double-click **Start.cmd**. Open [the dashboard](http://127.0.0.1:8765/) and wait for the first scan. Alternatively, run `python -B terminal.py --source public`. Do not run multiple workers against the same data directory.
 4. Open **Connections** to see each worker's last attempt and result. Ctrl+C stops a manual session. **Export.cmd** creates a fresh public Snapshot.html, excluding the journal, delivery log, paper ledger and account-specific options.

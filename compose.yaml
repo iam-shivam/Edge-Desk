@@ -1,0 +1,59 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: edgedesk
+      POSTGRES_PASSWORD: "${EDGE_PG_ADMIN_PASSWORD:?See DOCKER.md for local setup}"
+      EDGE_PG_PASSWORD: "${EDGE_PG_PASSWORD:?See DOCKER.md for local setup}"
+    configs:
+      - source: init_role
+        target: /docker-entrypoint-initdb.d/10-paper.sql
+    volumes:
+      - paper_db:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$${EDGE_PG_PASSWORD}"
+          psql -h 127.0.0.1 -U edgedesk -d edgedesk -Atqc 'SELECT 1'
+      interval: 5s
+      timeout: 4s
+      retries: 15
+      start_period: 15s
+
+  api:
+    build: .
+    environment:
+      EDGE_PG_HOST: db
+      EDGE_PG_PORT: "5432"
+      EDGE_PG_DATABASE: edgedesk
+      EDGE_PG_USER: edgedesk
+      EDGE_PG_PASSWORD: "${EDGE_PG_PASSWORD:?See DOCKER.md for local setup}"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8787:8787"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as u; u.urlopen('http://127.0.0.1:8787/api/v1/health', timeout=3).close()"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
+
+volumes:
+  paper_db:
+
+configs:
+  init_role:
+    content: |
+      \getenv app_password EDGE_PG_PASSWORD
+      CREATE ROLE edgedesk LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'app_password';
+      GRANT USAGE, CREATE ON SCHEMA public TO edgedesk;

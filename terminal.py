@@ -136,6 +136,10 @@ def payload():
 def page(snapshot=False):
     doc=(ROOT/'index.html').read_text(encoding='utf8')
     if snapshot:
+        import paper_seed
+        put(paperExample=paper_seed.example())
+        doc=doc.replace('<script src="/trading.js"></script>','<script>'+(ROOT/'trading.js').read_text(encoding='utf8')+'</script>')
+        doc=doc.replace('<link rel="stylesheet" href="/trading.css">','<style>'+(ROOT/'trading.css').read_text(encoding='utf8')+'</style>')
         doc=doc.replace('<script src="/quant.js"></script>','<script>'+(ROOT/'quant.js').read_text(encoding='utf8')+'</script>')
         doc=doc.replace('<link rel="stylesheet" href="/style.css">','<style>'+(ROOT/'style.css').read_text(encoding='utf8')+'</style>')
         doc=doc.replace('<script src="/app.js"></script>','<script>window.SNAPSHOT='+payload().replace('<',r'\u003c')+';</script><script>'+(ROOT/'app.js').read_text(encoding='utf8')+'</script>')
@@ -181,7 +185,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception: return self.send_error(503)
         elif self.path=='/api/health':
             with LOCK: body,kind=json.dumps(STATE['health']),'application/json'
-        elif self.path in ('/style.css','/app.js','/quant.js'):
+        elif self.path in ('/style.css','/app.js','/quant.js','/trading.js','/trading.css'):
             body=(ROOT/self.path[1:]).read_text(encoding='utf8')
             kind='text/css' if self.path.endswith('css') else 'text/javascript'
         else: return self.send_error(404)

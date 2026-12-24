@@ -32,9 +32,55 @@ jobs:
         run: |
           node --check app.js
           node --check quant.js
+          node --check trading.js
       - name: Run standard library tests with mocked feeds
         env:
           PYTHONUTF8: "1"
           HTTP_PROXY: http://127.0.0.1:1
           HTTPS_PROXY: http://127.0.0.1:1
         run: python -B -m unittest discover -p "test_*.py" -v
+
+  paper:
+    name: Paper Desk / SQLite and PostgreSQL 16
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ${{ github.run_id }}-test-${{ github.run_attempt }}
+          POSTGRES_DB: paper_tests
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-test.txt
+      - name: Check SQLite and risk controls
+        env:
+          EDGE_REQUIRE_API: "1"
+        run: python -B -m unittest -v test_oms_core test_paper_api
+      - name: Check PostgreSQL row locking and migration
+        env:
+          EDGE_TEST_PG: "1"
+          EDGE_PG_HOST: 127.0.0.1
+          EDGE_PG_USER: postgres
+          EDGE_PG_PASSWORD: ${{ github.run_id }}-test-${{ github.run_attempt }}
+          EDGE_PG_DATABASE: paper_tests
+        run: python -B -m unittest -v test_paper_api
+      - name: Verify container startup with a dedicated application role
+        run: |
+          export EDGE_PG_ADMIN_PASSWORD=$(openssl rand -hex 24)
+          export EDGE_PG_PASSWORD=$(openssl rand -hex 24)
+          trap 'docker compose down' EXIT
+          docker compose config --quiet
+          docker compose up --build --wait --wait-timeout 150
+          curl -fsS http://127.0.0.1:8787/api/v1/health
+          curl -fsS http://127.0.0.1:8787/api/v1/paper/reconcile | python -c "import json, sys; assert json.load(sys.stdin)['ok']"
