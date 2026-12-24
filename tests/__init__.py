@@ -1,0 +1,1 @@
+"""Edge Desk test suites."""

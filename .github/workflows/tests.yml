@@ -28,36 +28,21 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - name: Check browser script syntax
+      - name: Check frontend syntax and run JavaScript tests
+        shell: bash
         run: |
-          node --check app.js
-          node --check quant.js
-          node --check trading.js
-          node --check streaming.js
-          node --check derivatives.js
-          node --check volatility.js
-          node --check payoff.js
-          node --check risk.js
-          node --check replay.js
-          node --check replay_chart.js
-          node --check studies.js
-          node --check settlement.js
-          node --check access.js
-          node test_access.cjs
-          node --check reliability.js
-          node test_reliability.cjs
-          node --check platform.js
-          node test_platform.cjs
-          node --check close.js
-          node test_close.cjs
-          node test_replay_chart.cjs
-          node test_payoff.cjs
+          for script in frontend/js/*.js; do
+            node --check "$script"
+          done
+          for suite in tests/js/test_*.cjs; do
+            node "$suite"
+          done
       - name: Run standard library tests with mocked feeds
         env:
           PYTHONUTF8: "1"
           HTTP_PROXY: http://127.0.0.1:1
           HTTPS_PROXY: http://127.0.0.1:1
-        run: python -B -m unittest discover -p "test_*.py" -v
+        run: python -B -m unittest discover -s tests/python -t . -p "test_*.py" -v
 
   paper:
     name: Paper Desk / SQLite, PostgreSQL 16 and Redis Streams
@@ -93,7 +78,20 @@ jobs:
         env:
           EDGE_REQUIRE_API: "1"
           EDGE_TEST_REDIS_URL: redis://127.0.0.1:6379/0
-        run: python -B -m unittest -v test_oms_core test_paper_api test_stream_bus test_statement_check test_live_stream test_derivatives_api test_risk_api test_risk_store test_risk_engine test_replay_api test_replay_store test_walkforward test_experiment_jobs test_posttrade test_posttrade_api test_study_audit test_identity test_approvals test_team test_outbox test_observability test_operations_api test_check_operations test_workspaces test_quotas test_api_keys test_daily_close test_cases test_close_integration
+        run: >-
+          python -B -m unittest -v
+          tests.python.test_oms_core tests.python.test_paper_api
+          tests.python.test_stream_bus tests.python.test_statement_check
+          tests.python.test_live_stream tests.python.test_derivatives_api
+          tests.python.test_risk_api tests.python.test_risk_store tests.python.test_risk_engine
+          tests.python.test_replay_api tests.python.test_replay_store
+          tests.python.test_walkforward tests.python.test_experiment_jobs
+          tests.python.test_posttrade tests.python.test_posttrade_api tests.python.test_study_audit
+          tests.python.test_identity tests.python.test_approvals tests.python.test_team
+          tests.python.test_outbox tests.python.test_observability tests.python.test_operations_api
+          tests.python.test_check_operations tests.python.test_workspaces
+          tests.python.test_quotas tests.python.test_api_keys
+          tests.python.test_daily_close tests.python.test_cases tests.python.test_close_integration
       - name: Recover a delivery interrupted after indexing and before acknowledgement
         run: python -B check_operations.py --requests 0
       - name: Recover a deliberately interrupted portfolio worker
@@ -105,7 +103,16 @@ jobs:
           EDGE_PG_USER: postgres
           EDGE_PG_PASSWORD: ${{ github.run_id }}-test-${{ github.run_attempt }}
           EDGE_PG_DATABASE: paper_tests
-        run: python -B -m unittest -v test_paper_api test_risk_store.RiskStoreTests test_replay_store test_experiment_jobs.ExperimentStoreTests test_posttrade_api.PostTradeStoreTests test_identity.IdentityStoreTests test_approvals.ApprovalStoreTests test_outbox.OutboxStoreTests test_operations_api.HistoryTests test_workspaces.DirectoryTests test_quotas.QuotaStoreTests test_api_keys.KeyStoreTests test_daily_close.DailyCloseTests test_cases.CaseStoreTests test_close_integration.OvernightTests
+        run: >-
+          python -B -m unittest -v
+          tests.python.test_paper_api tests.python.test_risk_store.RiskStoreTests
+          tests.python.test_replay_store tests.python.test_experiment_jobs.ExperimentStoreTests
+          tests.python.test_posttrade_api.PostTradeStoreTests tests.python.test_identity.IdentityStoreTests
+          tests.python.test_approvals.ApprovalStoreTests tests.python.test_outbox.OutboxStoreTests
+          tests.python.test_operations_api.HistoryTests tests.python.test_workspaces.DirectoryTests
+          tests.python.test_quotas.QuotaStoreTests tests.python.test_api_keys.KeyStoreTests
+          tests.python.test_daily_close.DailyCloseTests tests.python.test_cases.CaseStoreTests
+          tests.python.test_close_integration.OvernightTests
       - name: Verify container startup with a dedicated application role
         run: |
           export EDGE_PG_ADMIN_PASSWORD=$(openssl rand -hex 24)
@@ -115,6 +122,9 @@ jobs:
           trap 'docker compose down' EXIT
           docker compose config --quiet
           docker compose up --build --wait --wait-timeout 150
+          for asset in / /app.js /style.css; do
+            curl -fsS "http://127.0.0.1:8787$asset" -o /dev/null
+          done
           curl -fsS http://127.0.0.1:8787/api/v1/health
           curl -fsS http://127.0.0.1:8787/api/v1/ops/overview | python -c "import json, sys; q=json.load(sys.stdin)['outbox']; assert q['worker']['alive'] and q['total'] >= 1"
           curl -fsS http://127.0.0.1:8787/api/v1/risk | python -c "import json, sys; assert json.load(sys.stdin)['worker']"

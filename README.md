@@ -2,13 +2,28 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Project structure
+
+Run commands from the repository root. Start **TeamDesk.cmd** for the signed-in paper dashboard, **PaperDesk.cmd** for personal paper trading, or **Start.cmd** for research. For an offline preview open [Sample.html](Sample.html). The default paper setup uses SQLite. Docker is optional.
+
+| Directory | Contents |
+| --- | --- |
+| [edgedesk/](edgedesk/) | Python application organized by business domain |
+| [frontend/](frontend/) | Dashboard templates, JavaScript and CSS |
+| [migrations/](migrations/) | Existing Alembic schema history |
+| [tests/](tests/) | Python integration tests and JavaScript checks |
+| [examples/](examples/) | Synthetic CSV templates |
+| [docs/](docs/) | Setup, architecture, workflows and recovery guides |
+
+See the [developer guide](docs/PROJECT_STRUCTURE.md) for the package map, test commands and storage locations.
+
 ## Automated daily close and reconciliation cases
 
 Open **TeamDesk.cmd** for both workflows. The default is local SQLite and simulated trades. Docker is optional.
 
 - [Daily close](http://127.0.0.1:8787/#daily-close) schedules a per-account audit from 16:00 IST. Enable it with a reason in each participating book. The server discovers eligible books without a browser visit, recovers interrupted audits and flags missed days. PaperDesk.cmd also supports this feature.
 - [Reconciliation inbox](http://127.0.0.1:8787/#cases) compares a settled statement, assigns discrepancies and requires a fresh comparison plus independent review before resolution. Financial corrections still go through Approvals. Use the [Financial audit](http://127.0.0.1:8787/#audit) page for a one-time comparison.
-- [Walkthrough and recovery tests](DAILY_CLOSE.md) cover the headless worker, the two-person workflow, role permissions and upgrade steps. Back up existing data before migration.
+- [Walkthrough and recovery tests](docs/DAILY_CLOSE.md) cover the headless worker, the two-person workflow, role permissions and upgrade steps. Back up existing data before migration.
 
 ## Workspaces, API keys and usage limits
 
@@ -18,19 +33,19 @@ Start **TeamDesk.cmd** on Windows or run `python paper_api.py --team --source de
 - [API keys](http://127.0.0.1:8787/#keys) issues expiring, read-only credentials for scripts. Rotate or revoke a key without changing a browser password.
 - [Usage & limits](http://127.0.0.1:8787/#usage) shows request counts, daily saves and active job slots. An account administrator can change limits with an audited reason.
 
-See the [account isolation walkthrough](PLATFORM.md) for a two-account demo, Python example, defaults, recovery and tests. Personal mode and the offline sample show fictional examples of these pages.
+See the [account isolation walkthrough](docs/PLATFORM.md) for a two-account demo, Python example, defaults, recovery and tests. Personal mode and the offline sample show fictional examples of these pages.
 
 ## Financial events and observability
 
 Start **PaperDesk.cmd** or **TeamDesk.cmd**. The [Event monitor](http://127.0.0.1:8787/#events) links a paper posting to its approval and delivery history. In the [Recovery centre](http://127.0.0.1:8787/#recovery) you can retry failed deliveries and verify a completed event without placing another order. [System health](http://127.0.0.1:8787/#health) shows request latency, traces, queue depth and alerts.
 
-The financial queue and audit index use the same SQLite or PostgreSQL database as the paper book. Docker and Redis remain optional. Stop the server and back up any existing database before upgrading. The first startup imports prior journal history. [Run the recovery drill](OPERATIONS.md) to see a worker stop between committing an audit entry and acknowledging delivery.
+The financial queue and audit index use the same SQLite or PostgreSQL database as the paper book. Docker and Redis remain optional. Stop the server and back up any existing database before upgrading. The first startup imports prior journal history. [Run the recovery drill](docs/OPERATIONS.md) to see a worker stop between committing an audit entry and acknowledging delivery.
 
 ## Team sign-in and financial approvals
 
 Run **TeamDesk.cmd** for a separate paper workspace with named accounts. On first launch, create the administrator privately in the terminal. Open [Access](http://127.0.0.1:8787/#access) to add another reviewer. Use [Approvals](http://127.0.0.1:8787/#approvals) to review paper limits, settlement batches, calendar changes, corporate actions and cash adjustments. A second authorized account must approve each change before it takes effect.
 
-[Team setup, role matrix and a two-person demo](ACCESS.md) cover SQLite, optional PostgreSQL and the local security boundary. Docker stays optional. Personal mode and the offline example do not require credentials.
+[Team setup, role matrix and a two-person demo](docs/ACCESS.md) cover SQLite, optional PostgreSQL and the local security boundary. Docker stays optional. Personal mode and the offline example do not require credentials.
 
 ## Walk-forward research and post-trade operations
 
@@ -43,37 +58,37 @@ Run **PaperDesk.cmd** on Windows. The local FastAPI dashboard uses Python and SQ
 | [Settlement](http://127.0.0.1:8787/#settlement) | Review a filled Paper Desk order, preview a working date and confirm delivery in a separate simulated book. |
 | [Financial audit](http://127.0.0.1:8787/#audit) | Reconcile a local statement, explain differences, record a snapshot and export history. |
 
-Read the [experiment guide](STUDIES.md) and [settlement guide](SETTLEMENT.md) for methods, local APIs, optional daily audits and limits. **Sample.html** contains read-only fictional examples. The two books stay separate. An experiment can never create a paper order, a settlement obligation or a broker trade.
+Read the [experiment guide](docs/STUDIES.md) and [settlement guide](docs/SETTLEMENT.md) for methods, local APIs, optional daily audits and limits. **Sample.html** contains read-only fictional examples. The two books stay separate. An experiment can never create a paper order, a settlement obligation or a broker trade.
 
 ## Market replay · historical sessions and execution stress
 
-Start **PaperDesk.cmd** and open [Market replay](http://127.0.0.1:8787/#replay). Use the fictional sessions, a private [five-minute CSV](replay.example.csv), or available historical sessions from the public, Kite or Monetry scanner. Step through candles, queue simulated orders, compare strategies and test price gaps, illiquidity and delayed fills. Save and reopen an isolated run without altering your Paper Desk account.
+Start **PaperDesk.cmd** and open [Market replay](http://127.0.0.1:8787/#replay). Use the fictional sessions, a private [five-minute CSV](examples/replay.example.csv), or available historical sessions from the public, Kite or Monetry scanner. Step through candles, queue simulated orders, compare strategies and test price gaps, illiquidity and delayed fills. Save and reopen an isolated run without altering your Paper Desk account.
 
-**Sample.html** includes a scripted offline timeline. See [data sources, execution assumptions and archive API](REPLAY.md) to use your own data. The default Python and SQLite setup needs no Docker, Redis or broker session.
+**Sample.html** includes a scripted offline timeline. See [data sources, execution assumptions and archive API](docs/REPLAY.md) to use your own data. The default Python and SQLite setup needs no Docker, Redis or broker session.
 
 ## Portfolio risk · versions and background jobs
 
 Start **PaperDesk.cmd** and open [Portfolio risk](http://127.0.0.1:8787/#risk). Save a simulated equity portfolio, snapshot filled Paper Desk holdings or transfer positions from the Derivatives lab payoff builder. Reprice scenarios, inspect position contributions and net Greeks, and compare portfolio versions. Equity reports include historical VaR, expected shortfall and drawdown when all 253 closes are available.
 
-The worker keeps its jobs in SQLite by default. PostgreSQL is supported. Docker and Redis are optional. **Jobs** displays work in progress, retries, lease recoveries and failed jobs. See [risk methodology, local API and crash recovery demo](RISK.md). **Sample.html** offers an offline preview with fictional equity and options reports.
+The worker keeps its jobs in SQLite by default. PostgreSQL is supported. Docker and Redis are optional. **Jobs** displays work in progress, retries, lease recoveries and failed jobs. See [risk methodology, local API and crash recovery demo](docs/RISK.md). **Sample.html** offers an offline preview with fictional equity and options reports.
 
 ## Derivatives lab · options and volatility
 
 Start **PaperDesk.cmd** and open [Derivatives lab](http://127.0.0.1:8787/#derivatives). Explore a fictional NIFTY or BANKNIFTY chain, select a premium to inspect five Greeks, click through an IV surface and build a strategy with up to six legs. Compare rolling volatility, EWMA and GARCH forecasts for the six stocks in Quant lab. No Docker, Redis or broker session is needed for the demo.
 
-Use [the sample CSV](chain.example.csv) to try multi-expiry imports. The Monetry adapter provides a single expiry when connected. The calculator and import require the local FastAPI server. **Sample.html** supports interactive exploration offline. See [setup, API, assumptions and limitations](DERIVATIVES.md).
+Use [the sample CSV](examples/chain.example.csv) to try multi-expiry imports. The Monetry adapter provides a single expiry when connected. The calculator and import require the local FastAPI server. **Sample.html** supports interactive exploration offline. See [setup, API, assumptions and limitations](docs/DERIVATIVES.md).
 
 ## Live stream · WebSockets and reconciliation
 
 Start **PaperDesk.cmd** and open [Live stream](http://127.0.0.1:8787/#stream). The six-stock demo needs neither a broker session nor a Redis server. The tab shows quote freshness, reconnects, paper decisions and ledger replay. Compare a normalized cash and positions CSV locally. Paper execution stays independent of the streaming tape.
 
-See [streaming setup and data sources](STREAMING.md) for the optional Redis Streams worker, the direct Kite Connect and Monetry feeds, delayed public snapshots, and the optional Compose overlay. The saved HTML files contain a fictional, read-only stream.
+See [streaming setup and data sources](docs/STREAMING.md) for the optional Redis Streams worker, the direct Kite Connect and Monetry feeds, delayed public snapshots, and the optional Compose overlay. The saved HTML files contain a fictional, read-only stream.
 
 ## Paper Desk · FastAPI and portfolio risk
 
 Open **PaperDesk.cmd** on Windows and visit [the paper dashboard](http://127.0.0.1:8787/). Start with ₹1,00,000 in a fictional account, enter a market, limit or stop order, change the simulated price and available volume, then inspect the double-entry ledger and reconcile the account. Orders and limits persist locally. The first launch in a fresh folder downloads Python dependencies.
 
-Start with SQLite. PostgreSQL works directly or through [optional Docker Compose](DOCKER.md). See [setup, API and simulation rules](PAPER_DESK.md). **Sample.html** is a read-only example. **Paper trades** remains the separate historical record of the signal scanner.
+Start with SQLite. PostgreSQL works directly or through [optional Docker Compose](docs/DOCKER.md). See [setup, API and simulation rules](docs/PAPER_DESK.md). **Sample.html** is a read-only example. **Paper trades** remains the separate historical record of the signal scanner.
 
 ## Start in two minutes
 
@@ -81,19 +96,19 @@ Start with SQLite. PostgreSQL works directly or through [optional Docker Compose
 2. Open **Sample.html** for a fictional demonstration with option chains. Run **Export.cmd** to generate **Snapshot.html** locally with public market data and bot examples. Both reports are frozen. **index.html** is a server template.
 3. Double-click **Start.cmd**. Open [the dashboard](http://127.0.0.1:8765/) and wait for the first scan. Alternatively, run `python -B terminal.py --source public`. Do not run multiple workers against the same data directory.
 4. Open **Connections** to see each worker's last attempt and result. Ctrl+C stops a manual session. **Export.cmd** creates a fresh public Snapshot.html, excluding the journal, delivery log, paper ledger and account-specific options.
-5. Use **Configure.cmd** to select your source and turn on private notifications. Read [the setup guide](automation.md) for the exact fields. Option 3 registers an optional Windows sign-in task. Option 4 removes the task.
+5. Use **Configure.cmd** to select your source and turn on private notifications. Read [the setup guide](docs/automation.md) for the exact fields. Option 3 registers an optional Windows sign-in task. Option 4 removes the task.
 
 ## New research tools
 
-- Open **Quant lab** to screen 15 stock pairs, replay statistical arbitrage trades, compare three portfolio allocations and explore Monte Carlo risk in rupees. [Study design and controls](QUANT_LAB.md) explains the training dates, evaluation periods, costs and limitations.
+- Open **Quant lab** to screen 15 stock pairs, replay statistical arbitrage trades, compare three portfolio allocations and explore Monte Carlo risk in rupees. [Study design and controls](docs/QUANT_LAB.md) explains the training dates, evaluation periods, costs and limitations.
 - Select **Algo comparison** for trend, momentum, and mean-reversion simulations on matching dates. Switch the stock and choose 252 or 756 sessions. Inspect returns, closing drawdown, higher trading costs, individual simulated trades and the nine moving-average combinations.
 - **Market radar** and **Price structure** include a five-minute VWAP estimate and an external GoCharting shortcut. **NSE research** also links to the selected stock. Confirm the destination ticker before interpreting a chart.
 - For optional read-only OpenAlgo quotes, run **OpenAlgo.cmd** after starting a trusted local OpenAlgo installation. It opens a separate public-data worker on port 8766. No broker or package is required for the standard comparison.
-- See [Integration decisions and test instructions](INTEGRATIONS.md) for the eleven reviewed projects, EPAT topics, Backtrader verification and data limitations.
+- See [Integration decisions and test instructions](docs/INTEGRATIONS.md) for the eleven reviewed projects, EPAT topics, Backtrader verification and data limitations.
 
 ## Telegram and WhatsApp without a broker
 
-Open **Private bots** to preview Hinglish questions and check channel status. Alternatively, run **BotPreview.cmd** for a local chat simulation. These previews have no delivery capability. Configure a private Telegram bot or Twilio WhatsApp sender via **Configure.cmd** → 1 → Public, then start the worker and send **/help**. To get private scheduled reports, opt in during setup and send **/subscribe** in each chat. See [bot setup and commands](automation.md). The **/calls** screen is an end-of-day observation using NSE history, separate from broker-based intraday signals. No broker login is required.
+Open **Private bots** to preview Hinglish questions and check channel status. Alternatively, run **BotPreview.cmd** for a local chat simulation. These previews have no delivery capability. Configure a private Telegram bot or Twilio WhatsApp sender via **Configure.cmd** → 1 → Public, then start the worker and send **/help**. To get private scheduled reports, opt in during setup and send **/subscribe** in each chat. See [bot setup and commands](docs/automation.md). The **/calls** screen is an end-of-day observation using NSE history, separate from broker-based intraday signals. No broker login is required.
 
 ## Ask NSE in English or Hinglish
 
@@ -120,14 +135,14 @@ NSE's historical prices are unadjusted. Splits, bonus issues and demergers can d
 - **Zerodha**. Use [the official Kite CLI](https://github.com/zerodha/kite-cli/blob/main/docs/INSTALL.md) and sign in through **KiteLogin.cmd** or `kite auth login`. The helper prefers an existing installation on PATH. Otherwise it attempts to fetch a checksum-verified Windows x64 release under tools. If Windows blocks the executable, keep security controls enabled and use an authorized installation. A detected binary alone does not establish access. Validate with `kite --json market quote NSE:INFY` in your own private terminal. [Kite CLI reference](https://github.com/zerodha/kite-cli/blob/main/docs/CLI_REFERENCE.md).
 - **Angel One**. Launch **Monetry.cmd** to start [Monetry Terminal](https://github.com/phadmahadev-ops/monetery-terminal) on [port 8810](http://127.0.0.1:8810/terminal.html). The first standalone run clones the pinned project and installs dependencies in its own virtual environment. Connect Angel One in Monetry's live-price settings. Keep that service local. Manage its credentials and session in that project. Its independent Swing Lab requires its separate history setup. Edge Desk's lab downloads its own daily history.
 - **Combined mode**. In Configure.cmd, choose 1, then 3 for Kite. You may also opt in to starting the pinned, already-installed Monetry server alongside the worker. Start with alerts off. Check that the scanner and quote workers return valid times, the Angel status reports live and the options page fills. The first option request can take a minute. The radar shows the latest available timestamp among broker and index feeds. Kite candles alone drive outbound alerts and paper entries.
-- **Messaging**. The optional --notify flag controls legacy five-minute Kite alerts. The separate --bots and --updates flags control private NSE messages. Use [the setup guide](automation.md). Never paste credentials into chat.
+- **Messaging**. The optional --notify flag controls legacy five-minute Kite alerts. The separate --bots and --updates flags control private NSE messages. Use [the setup guide](docs/automation.md). Never paste credentials into chat.
 - **Unattended operation** needs an awake Windows PC, internet, signed-in user and valid broker sessions. The optional sign-in task starts the worker. It cannot renew login or bypass 2FA. Restart after changing settings. If starting Monetry independently, open it before Edge Desk. An unavailable broker remains unavailable without synthetic substitution.
 
 ## What runs
 
 | Job | Normal session | Data |
 | --- | --- | --- |
-| Scanner | Startup and approximately 12 seconds after each five-minute boundary | Six NSE names in research.py, nearly one month of closed bars |
+| Scanner | Startup and approximately 12 seconds after each five-minute boundary | Six NSE names in [research.py](edgedesk/market/research.py), nearly one month of closed bars |
 | Equity tape | Public every 5 min, Monetry every 60 s, Kite quote batches every 20 s plus processing | NSE F&O underlying stocks with last price, change and source when supplied |
 | Secondary broker | SSE subscription with reconnect | Monetry Angel ticks from /api/rt/stream |
 | Options | About every 90 s | NIFTY and BANKNIFTY nearest-expiry near-ATM window |
@@ -150,11 +165,11 @@ Each eligible Kite signal must arrive within five minutes of its close before 15
 
 ## Private inputs and analysis
 
-Copy journal.example.csv to journal.csv and replace examples with your own closed trades. Use IST entry time and net rupees after costs. Each scan groups results by setup, hour and mistake tag. To add optional language-model summaries, first run a locally installed Ollama model, then use `python -B terminal.py --source public --model MODEL_NAME`. Only the deterministic market summary goes to [the local generate endpoint](https://docs.ollama.com/api/generate). Avoid cloud-routed models if you need strictly local processing. The model cannot generate alerts.
+Copy examples/journal.example.csv to journal.csv and replace examples with your own closed trades. Use IST entry time and net rupees after costs. Each scan groups results by setup, hour and mistake tag. To add optional language-model summaries, first run a locally installed Ollama model, then use `python -B terminal.py --source public --model MODEL_NAME`. Only the deterministic market summary goes to [the local generate endpoint](https://docs.ollama.com/api/generate). Avoid cloud-routed models if you need strictly local processing. The model cannot generate alerts.
 
 ## Developer notes
 
 - GET / serves the UI. GET /api/state supplies the current JSON document. GET /api/health exposes attempted jobs and durations. Only loopback hosts and explicit routes are accepted. The personal dashboard has no sign-in. For authenticated paper workspaces use TeamDesk.cmd. Do not forward this port or bind it publicly.
 - The local SQLite database contains observations, paper trades, transitions and delivery records. Market data and private files should remain local. Never redistribute broker quotes without permission.
-- Run `python -B -m unittest discover -v`, `python -B Check.py` and `node --check app.js`. Provider calls in tests are mocked. Run `python -B terminal.py --source demo --snapshot` to regenerate the fictional walkthrough. The original single-file prototype is separate. Its CLI uses desk.py. Prefer terminal.py for this edition.
+- Run `python -B -m unittest discover -v`, `python -B Check.py` and `node --check frontend/js/app.js`. Provider calls in tests are mocked. Run `python -B terminal.py --source demo --snapshot` to regenerate the fictional walkthrough. The original single-file prototype is separate. Its CLI uses desk.py. Prefer terminal.py for this edition.
 - Keep generated market reports, trading records and local credentials out of public commits.

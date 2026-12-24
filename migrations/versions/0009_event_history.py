@@ -22,7 +22,7 @@ def _batches(db, table, account, column):
 
 
 def upgrade():
-    from financial_events import approval, paper, settlement
+    from edgedesk.operations.financial_events import approval, paper, settlement
 
     db = op.get_bind()
     accounts = db.execute(sa.text("SELECT account FROM edge_paper_accounts ORDER BY account")).scalars().all()

@@ -85,7 +85,7 @@ function Set-EdgePreferences {
                 $value = Read-Host "Enter $field (hidden)" -AsSecureString
                 if (-not $value -or $value.Length -eq 0) { throw "Missing $field. Preferences unchanged." }
                 $valid = Test-EdgeField $field $value
-                if (-not $valid) { Write-Warning "Invalid format for $field. See automation.md, or press Ctrl+C to cancel." }
+                if (-not $valid) { Write-Warning "Invalid format for $field. See docs/automation.md, or press Ctrl+C to cancel." }
             } until ($valid)
             $secrets[$field] = $value
         }

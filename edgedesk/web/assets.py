@@ -1,0 +1,17 @@
+"""Fixed public URLs shared by the two HTTP servers and the HTML exporter."""
+from pathlib import Path
+
+from edgedesk.paths import FRONTEND
+
+ASSETS = ("style.css", "trading.css", "streaming.css", "derivatives.css", "payoff.css",
+          "quant.js", "trading.js", "streaming.js", "volatility.js", "payoff.js", "derivatives.js",
+          "risk.css", "risk.js", "replay_chart.css", "replay_chart.js", "replay.css", "replay.js",
+          "operations.css", "studies.js", "settlement.js", "access.css", "access.js",
+          "reliability.css", "reliability.js", "platform.css", "platform.js", "close.css", "close.js", "app.js")
+
+
+def asset_path(name: str) -> Path:
+    """Resolve only names on the public dashboard allowlist."""
+    if name not in ASSETS:
+        raise ValueError("Unknown dashboard asset")
+    return FRONTEND / ("css" if name.endswith(".css") else "js") / name
