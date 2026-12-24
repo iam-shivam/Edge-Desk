@@ -1,4 +1,5 @@
 """Offline API, real transactions and fault injection. Optional PostgreSQL run."""
+import gc
 import os
 import tempfile
 import unittest
@@ -46,6 +47,10 @@ class PaperTests(unittest.TestCase):
         else:
             temp = tempfile.TemporaryDirectory()
             self.addCleanup(temp.cleanup)
+            if os.name == "nt":
+                # Collect SQLite cursor cycles after pool disposal and before
+                # Windows tries to remove the database file.
+                self.addCleanup(gc.collect)
             self.engine = database_engine(Path(temp.name) / "test.sqlite3")
         self.addCleanup(self.engine.dispose)
         self.store = PaperStore(self.engine, cash=1_500_000, clock=lambda:self.clock)

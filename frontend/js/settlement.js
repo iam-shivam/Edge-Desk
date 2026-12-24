@@ -72,7 +72,7 @@ const settlementDesk=(()=>{
     ${st.ok?'':table(['Symbol','Issue','Share Δ','Amount Δ'],st.differences.map(x=>[esc(x.symbol),esc(x.reason),n(x.delta_qty),pnl(x.delta_paise)]))}`:''
   return `<section><div class="row"><h2>Statement comparison</h2>${statementFlag(r)}</div>${details}
    <p>Compare your settled balances in INR. Use one CASH row and total cost for each delivered holding.</p>
-   <div class="actions">${button('Export book CSV','template')}${nav(32,'Reconciliation inbox')}</div>
+   <div class="actions">${button('Export book CSV','template')}${nav(32,'Reconciliation inbox')}${nav(33,'Trades & charges')}</div>
    ${live()&&accessDesk.team()?'<p><small>Use the inbox to track differences, assign an investigator and request independent review.</small></p>':''}
    ${live()&&accessDesk.can('audit')?`<form data-form="statement"><label>Load local CSV<input id="pt-file" type="file" accept=".csv,text/csv"></label>
     <textarea name="csv_text" aria-label="Statement CSV" maxlength="16384" required rows="4" placeholder="symbol,qty,amount_inr&#10;CASH,0,100000.00"></textarea>

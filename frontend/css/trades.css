@@ -1,0 +1,64 @@
+/* Paper trade reconciliation and estimated charges */
+.tr .tr-panels{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(355px,1fr);gap:16px}
+.tr #tr-day{margin:0}
+.tr .tr-fees{margin:8px 0 14px}
+.tr .tr-fees .row{font-size:13px;margin-top:6px}
+.tr .tr-fees .row:last-child{padding-top:8px;border-top:1px solid var(--border)}
+.tr .tr-total{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.tr .tr-total strong{font-size:27px;letter-spacing:-.03em}
+.tr .tr-fees svg{display:block;border-radius:5px;margin:12px 0 18px;background:var(--border)}
+.tr .tr-brokerage{--swatch:#62e5c7}
+.tr .tr-stt{--swatch:#76a9fd}
+.tr .tr-exchange{--swatch:#c8b7fa}
+.tr .tr-gst{--swatch:#ff92a5}
+.tr .tr-stamp{--swatch:#f0c477}
+.tr .tr-sebi{--swatch:#8ad8f5}
+.tr .tr-fees rect{fill:var(--swatch)}
+.tr .tr-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 28px;font-size:13px;margin:15px 0}
+.tr .tr-legend>div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;justify-content:space-between}
+.tr .tr-legend span{color:#b5c9df}
+.tr .tr-legend i{display:inline-block;width:8px;height:8px;padding:0;margin-right:7px;background:var(--swatch);border-radius:2px}
+.tr .tr-fields,.tr .tr-score{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:16px 0}
+.tr .tr-fields{align-items:end}
+.tr .tr-score>div{padding:0 10px;border-left:2px solid #34475f}
+.tr .tr-score strong{display:block;font-size:23px;line-height:1.3}
+.tr #tr-lines small{display:block}
+.tr #tr-lines td .ops-badge{margin:2px;white-space:normal}
+.tr #tr-lines td:last-child{max-width:185px;white-space:normal}
+.tr #tr-report{scroll-margin:16px;outline:none}
+.tr #tr-confirm>div{margin:15px 0 0}
+.tr #tr-dirty:not(:empty){margin-top:10px;color:var(--amber);font-size:13px}
+.tr .tr-commit{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:14px;border-radius:9px;background:#102931;margin-top:15px}
+.tr .tr-commit small{color:#c6dde5}
+.tr .tr-details{margin-top:19px;padding-top:14px;border-top:1px solid var(--border)}
+.tr .tr-pages{margin-top:14px}
+.tr .tr-pages button[aria-pressed=true]{background:#113335;color:var(--a);border-color:#326c66}
+.tr .tr-break,.tr .tr-schedule details{margin:0}
+.tr .tr-break .scroll{margin-top:15px}
+.tr .tr-break .actions{margin-top:12px}
+.tr summary{color:var(--a)}
+.tr .tr-break summary,.tr .tr-schedule summary{font-size:14px;font-weight:600}
+.tr .tr-schedule summary span,.tr .tr-schedule summary small{margin-left:12px}
+.tr .tr-schedule,.tr .tr-section{padding-top:15px;padding-bottom:15px}
+.tr #tr-history button{color:var(--a)}
+.tr #tr-file label{min-width:0}
+.tr .cl-csv{grid-template-columns:minmax(0,1fr)}
+.tr #tr-file input[type=file]{overflow:hidden;text-overflow:ellipsis}
+.tr [name=csv_text]{white-space:pre;overflow:auto}
+@media(max-width:910px){
+ .tr .tr-panels{grid-template-columns:minmax(0,1fr);gap:0}
+ .tr .tr-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:690px){
+ .tr .tr-score{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .tr #tr-lines td:last-child{max-width:none}
+ .tr .tr-schedule summary small{display:block;margin:5px 0 0}
+ .tr .tr-schedule summary span{margin-left:6px}
+ .tr .tr-legend{gap:8px 14px}
+}
+@media(max-width:430px){
+ .tr .tr-legend{grid-template-columns:minmax(0,1fr)}
+ .tr #tr-day label{display:grid}
+ .tr #tr-day{align-items:flex-end}
+ .tr .tr-pages button{padding:7px 8px}
+}

@@ -92,6 +92,7 @@ jobs:
           tests.python.test_check_operations tests.python.test_workspaces
           tests.python.test_quotas tests.python.test_api_keys
           tests.python.test_daily_close tests.python.test_cases tests.python.test_close_integration
+          tests.python.test_trade_store tests.python.test_trade_api
       - name: Recover a delivery interrupted after indexing and before acknowledgement
         run: python -B check_operations.py --requests 0
       - name: Recover a deliberately interrupted portfolio worker
@@ -113,6 +114,7 @@ jobs:
           tests.python.test_quotas.QuotaStoreTests tests.python.test_api_keys.KeyStoreTests
           tests.python.test_daily_close.DailyCloseTests tests.python.test_cases.CaseStoreTests
           tests.python.test_close_integration.OvernightTests
+          tests.python.test_trade_store.TradeStoreTests
       - name: Verify container startup with a dedicated application role
         run: |
           export EDGE_PG_ADMIN_PASSWORD=$(openssl rand -hex 24)
@@ -122,7 +124,7 @@ jobs:
           trap 'docker compose down' EXIT
           docker compose config --quiet
           docker compose up --build --wait --wait-timeout 150
-          for asset in / /app.js /style.css; do
+          for asset in / /app.js /style.css /trades.js /trades.css; do
             curl -fsS "http://127.0.0.1:8787$asset" -o /dev/null
           done
           curl -fsS http://127.0.0.1:8787/api/v1/health
@@ -131,5 +133,6 @@ jobs:
           curl -fsS http://127.0.0.1:8787/api/v1/replay | python -c "import json, sys; assert json.load(sys.stdin)['demo']['INFY']"
           curl -fsS http://127.0.0.1:8787/api/v1/experiments | python -c "import json, sys; assert json.load(sys.stdin)['worker']"
           curl -fsS http://127.0.0.1:8787/api/v1/posttrade | python -c "import json, sys; assert json.load(sys.stdin)['audit']['ok']"
+          curl -fsS http://127.0.0.1:8787/api/v1/trades | python -c "import json, sys; assert 'brokerage' in json.load(sys.stdin)['charges']['totals']"
           curl -fsS http://127.0.0.1:8787/api/v1/paper/reconcile | python -c "import json, sys; assert json.load(sys.stdin)['ok']"
           python -c "import json, urllib.request; r=json.load(urllib.request.urlopen('http://127.0.0.1:8787/api/v1/stream')); assert r['bus']['connected'] and r['bus']['processed']>0"

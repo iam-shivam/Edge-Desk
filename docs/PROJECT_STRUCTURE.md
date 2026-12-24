@@ -28,7 +28,7 @@ Use Python 3.11 or later. Research can run with the standard library. For the pa
 | [backtesting](../edgedesk/backtesting/) | Historical replay, walk-forward experiments, results and study validation |
 | [risk](../edgedesk/risk/) | Risk calculation, versioned portfolios and worker jobs |
 | [trading](../edgedesk/trading/) | Simulated orders, ledger, account storage and opening balances |
-| [settlement](../edgedesk/settlement/) | Settlement, cash checks, approvals, daily audits and reconciliation cases |
+| [settlement](../edgedesk/settlement/) | Settlement, approvals, daily audits, [trade matching](TRADE_RECONCILIATION.md), [charges](CHARGES.md) and reconciliation cases |
 | [operations](../edgedesk/operations/) | Transactional outbox, monitoring, traces and delivery history |
 | [diagnostics](../edgedesk/diagnostics/) | Offline checks, recovery drills and optional comparisons |
 

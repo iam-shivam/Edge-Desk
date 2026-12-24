@@ -3,6 +3,11 @@
 const closeDesk=(()=>{
  const {live,view,cash,badge,nav,opt,actions,request,warn}=ops
  const daily=31,inbox=32
+ let targetCase=null
+ function openCase(id){
+  targetCase=Number(id)
+  try{ops.go(inbox)}finally{targetCase=null}
+ }
  const detailTable=(heads,rows,empty)=>table(heads,rows.map(cols=>cols.map((value,i)=>
   `<span class="cl-cell-label" aria-hidden="true">${esc(heads[i])}</span><div class="cl-value">${value}</div>`)),empty)
  const states={open:'Open',investigating:'Investigating',pending_review:'Pending review',resolved:'Resolved'}
@@ -22,7 +27,7 @@ const closeDesk=(()=>{
   return Number.isFinite(+d)?stamp.format(d).replace(',',''):'—'
  }
  const reason=(title='Reason',name='reason')=>`<label>${title}<input name="${name}" required minlength="5" maxlength="200" autocomplete="off" placeholder="5–200 characters for the audit trail"></label>`
- const limit=16384
+ const limit=16384,tradeLimit=262144
  // The browser can keep the page alive when a user switches workspaces.
  window.addEventListener('pagehide',()=>{
   for(const field of document.querySelectorAll('#ops-32 [name="csv_text"], #ops-32 [type=file]'))field.value=''
@@ -62,7 +67,7 @@ const closeDesk=(()=>{
  function top(page,active){
   const {org,account}=document.body.dataset
   const session=accessDesk.team()?badge('Team')+`<code>${esc(org||'home')} / ${esc(account||'main')}</code>`:badge('Personal')
-  const links=page===daily?nav(inbox,'Reconciliation inbox'):nav(daily,'Daily close')
+  const links=page===daily?nav(inbox,'Reconciliation inbox'):nav(daily,'Daily close')+nav(33,'Trades & charges')
   const preview=page===daily?'Start <code>PaperDesk.cmd</code> to manage scheduled audits.':'Start <code>TeamDesk.cmd</code> and sign in to manage cases.'
   return `<div class="row ops-top">${actions((active?session:badge('Fictional example','due'))+'<small>IST · Paper only</small>')}
    ${actions(nav(22,'Financial audit')+links+(active?button('refresh','Refresh'):''))}</div>
@@ -105,6 +110,13 @@ const closeDesk=(()=>{
     placeholder="symbol,qty,amount_inr&#10;CASH,0,85000.00&#10;RELIANCE,10,15000.00"></textarea></label>
    <small>16 KiB maximum. Use <code>symbol,qty,amount_inr</code>, one CASH row and one row per delivered stock at total cost. Only discrepancy details and a fingerprint are retained.</small></div>`
  }
+ function tradeFile(){
+  return `<div class="cl-csv">
+   <label>Choose a UTF-8 tradebook<input type="file" name="file" accept=".csv,text/csv"></label>
+   <label>Or paste tradebook CSV<textarea autocomplete="off" spellcheck="false" name="csv_text" maxlength="${tradeLimit}" rows="4" required
+    placeholder="trade_date,execution_id,order_id,symbol,side,qty,price_inr,charges_inr"></textarea></label>
+   <small>One trading day · up to 2,000 rows and 256 KiB. Use the column order shown above.</small></div>`
+ }
  function intake(d,active){
   if(!active||!d.can_import)return ''
   return `<section class="cl-import"><details id="rc-file-panel" ${d.items.length?'':'open'}>
@@ -114,15 +126,20 @@ const closeDesk=(()=>{
    </form></details></section>`
  }
  function discrepancy(item){
+  const trade=item.trade_batch_id
   const lines=item.differences.map(x=>{
    const stock=x.symbol!=='CASH'
    const value=(qty,paise)=>cash(paise)+(stock?`<small>${n(qty)} shares</small>`:'')
-   return [`<strong>${esc(x.symbol)}</strong><small>${esc(x.reason)}</small>`,value(x.account_qty,x.account_paise),
+   const ref=trade?`<small>Order ${esc(x.order_id)} · Fill ${esc(x.execution_id||'—')}</small>`:''
+   return [`<strong>${esc(x.symbol)}</strong>${ref}<small>${esc(x.reason||x.issues?.join(', '))}</small>`,value(x.account_qty,x.account_paise),
     value(x.statement_qty,x.statement_paise),`<strong>${x.delta_paise>0?'+':''}${cash(x.delta_paise)}</strong>`+
      (stock?`<small>${x.delta_qty>0?'+':''}${n(x.delta_qty)} shares</small>`:'')]
   })
-  return `<div class="cl-diff"><h3>Original differences</h3>${detailTable(['Instrument','Book','Statement','Difference'],lines)}
-   <small>Difference = statement minus settled book. Figures reflect the original import.</small></div>`
+  const label=trade?'Tradebook · '+esc(item.trade_date):'Original differences'
+  const note=trade?`Tradebook minus paper fills. Purchases add shares and reduce cash. ${button('batch','View batch #'+esc(trade),trade)}`:
+   'Difference = statement minus settled book. Figures reflect the original import.'
+  return `<div class="cl-diff"><h3>${label}</h3>${detailTable(['Instrument','Book',trade?'Tradebook':'Statement','Difference'],lines)}
+   <small>${note}</small></div>`
  }
  function permitted(item,active){
   return active&&accessDesk.can('settle')?item.actions||[]:[]
@@ -136,7 +153,9 @@ const closeDesk=(()=>{
   const assign=can('assign')?form('assign',item.owner?'Reassign':'Start investigating',
    `<label>Investigator<select name="owner" required>${names.map(u=>opt(u,u,u===(item.owner||accessDesk.user()?.username))).join('')}</select></label>`,'Assign case'):''
   const note=can('note')?form('note','Investigation log','','Add note'):''
-  const recheck=can('submit')?form('submit','Request independent review',
+  const recheck=can('submit')?form('submit','Request independent review',item.trade_batch_id?
+   `<p>Attach the corrected tradebook for ${esc(item.trade_date)}. Include charges if previously reported. Use Trades &amp; charges to check the CSV format.</p>${tradeFile()}
+   <label>Matching batch ID · only if rates were corrected<input name="replacement_batch_id" type="number" min="1" step="1" max="2147483647"></label>`:
    `<p>Attach a fresh statement matching the current settled book. Any adjustment must already be approved through the financial approval queue.</p>
    ${statement()}<label>Approved correction ID · optional<input name="approval_id" type="number" min="1" step="1" max="2147483647"></label>`,'Submit for review'):''
   const review=can('review')?form('review','Independent review',`<label>Decision<select name="decision">
@@ -152,6 +171,8 @@ const closeDesk=(()=>{
   if(event.owner)fields.push('Investigator · '+esc(event.owner))
   if(event.action==='submit'&&event.as_of)fields.push('Matched '+esc(event.as_of)+' · ledger r'+n(event.revision)+' · book v'+n(event.version))
   if(event.approval_id)fields.push('Correction #'+esc(event.approval_id))
+  if(event.settings_version!=null)fields.push('Fee schedule v'+n(event.settings_version))
+  if(event.replacement_batch_id)fields.push(button('batch','Corrected batch #'+esc(event.replacement_batch_id),event.replacement_batch_id))
   if(event.decision)fields.push(event.decision==='approve'?'Resolution approved':'Returned for investigation')
   return fields.map(text=>`<small class="cl-evidence">${text}</small>`).join('')
  }
@@ -174,8 +195,9 @@ const closeDesk=(()=>{
   const fields=select('state','Stage',{'':'All stages',...states})+select('owner','Investigator',{'':'All investigators','-':'Unassigned',...Object.fromEntries(owners.map(u=>[u,u]))})+
    select('severity','Severity',{'':'Any severity',high:'High',normal:'Normal'})+select('age','Age',{'':'Any age',late:'Escalated',recent:'Under 24h',old:'24h or older'})
   const buttons=filtered.map(item=>{
-   const symbols=item.differences.map(x=>x.symbol)
+   const symbols=[...new Set(item.differences.map(x=>x.symbol))]
    return `<button type="button" data-cl="case" data-id="${esc(item.id)}" aria-pressed="${item===selected}">
+    ${item.trade_batch_id?`<small>Trades · Batch #${esc(item.trade_batch_id)} · ${esc(item.trade_date)}</small>`:''}
     <span class="row"><strong>#${esc(item.id)} · ${esc(symbols.slice(0,2).join(', '))}${symbols.length>2?' +'+(symbols.length-2):''}</strong>${flag(item.state)}</span>
     <span class="row"><small>${esc(item.owner||'Unassigned')} · ${age(item.age_hours)}</small>${item.escalated?badge('Escalated','bad'):severity(item)}</span>
     </button>`
@@ -199,9 +221,9 @@ const closeDesk=(()=>{
    <div class="cl-grid">${queue(d,matches,selected,filters)}<div id="rc-detail" tabindex="-1">${detail}</div></div>`
  }
  // A statement must never enter ops.request's payload retry map.
- async function sendStatement(path,body,field,csrf){
+ async function sendStatement(path,body,field,csrf,max=limit){
   const csv=field.value.trim()
-  if(!csv||new TextEncoder().encode(field.value).byteLength>limit)throw Error('Provide a UTF-8 statement up to 16 KiB.')
+  if(!csv||new TextEncoder().encode(field.value).byteLength>max)throw Error('Provide a UTF-8 CSV up to '+max/1024+' KiB.')
   const key=crypto.randomUUID()
   field.value=''
   let response,result
@@ -214,12 +236,12 @@ const closeDesk=(()=>{
   if(!response.ok)throw Error(typeof result?.detail==='string'?result.detail:'Check the statement and refresh your inbox.')
   return result
  }
- async function fileChange(input){
+ async function fileChange(input,max=limit){
   const csv=input.form.elements.csv_text,file=input.files[0]
   input.value=''
   if(!file)return
   csv.value=''
-  if(file.size>limit)throw Error('The statement exceeds 16 KiB.')
+  if(file.size>max)throw Error('The statement exceeds '+max/1024+' KiB.')
   try{csv.value=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())}
   catch{throw Error('Choose a UTF-8 CSV file.')}
   csv.focus()
@@ -228,7 +250,7 @@ const closeDesk=(()=>{
   const page=tab,el=$('ops-'+page),isDay=page===daily
   const api='/api/v1/'+(isDay?'daily-close':'cases')
   const active=live()&&(accessDesk.team()?accessDesk.can('book'):isDay)
-  let data,selection=null,confirmJob=null,filters={}
+  let data,selection=isDay?null:targetCase,confirmJob=null,filters={}
   el.classList.add('cl')
   function draw(message=''){
    if(!el.isConnected)return
@@ -246,7 +268,7 @@ const closeDesk=(()=>{
   }
   async function refresh(){
    data=active?await request(api):example(page)
-   draw()
+   draw(selection&&!data.items.some(i=>i.id===selection)?'Requested case is outside the current list.':'')
   }
   function cancel(){
    confirmJob=null
@@ -300,7 +322,12 @@ const closeDesk=(()=>{
      label='Assign to '+body.owner
     }else if(key==='submit'){
      const approval=fields.get('approval_id')?.trim()
-     if(approval){
+     const replacement=fields.get('replacement_batch_id')?.trim()
+     if(replacement&&item.trade_batch_id){
+      if(!/^[1-9][0-9]{0,9}$/.test(replacement)||Number(replacement)>2147483647)throw Error('Choose a positive matching batch ID.')
+      body.replacement_batch_id=Number(replacement)
+     }
+     if(approval&&!item.trade_batch_id){
       if(!/^[1-9][0-9]{0,9}$/.test(approval)||Number(approval)>2147483647)throw Error('Choose a positive approved correction ID.')
       body.approval_id=Number(approval)
      }
@@ -313,10 +340,11 @@ const closeDesk=(()=>{
     else if(key==='reopen')label='Reopen investigation'
     else return
     title='Case #'+item.id+' · '+label+'?'
-    description=(body.approval_id?'Approved correction #'+body.approval_id+' · ':'')+note
+    description=(body.approval_id?'Approved correction #'+body.approval_id+' · ':'')+
+     (body.replacement_batch_id?'Use corrected batch #'+body.replacement_batch_id+' · ':'')+note
    }
    review(form,title,description,async()=>{
-    data=statement?await sendStatement(path,body,form.elements.csv_text,data.csrf):await request(path,body,data.csrf)
+    data=statement?await sendStatement(path,body,form.elements.csv_text,data.csrf,item?.trade_batch_id?tradeLimit:limit):await request(path,body,data.csrf)
     selection=data.item?.id||item?.id||null
     filters={}
     draw(data.message||'Inbox updated.')
@@ -331,7 +359,7 @@ const closeDesk=(()=>{
     selection=null
     draw()
     el.querySelector('#rc-filter [name="'+field.name+'"]')?.focus({preventScroll:true})
-   }else if(active&&field.type==='file')run(()=>fileChange(field))
+   }else if(active&&field.type==='file')run(()=>fileChange(field,field.form.elements.csv_text.maxLength===tradeLimit?tradeLimit:limit))
   })
   el.addEventListener('submit',event=>{
    event.preventDefault()
@@ -363,6 +391,7 @@ const closeDesk=(()=>{
      return
     }
     if(!active)return
+    if(key==='batch')return tradeDesk.openBatch(id)
     if(key==='confirm'&&job)await job()
     else if(key==='refresh')await refresh()
     else if(key==='retry')retry(id)
@@ -371,5 +400,5 @@ const closeDesk=(()=>{
   })
   run(refresh)
  }
- return {view,start}
+ return {view,start,openCase,detailTable,tradeFile,tradeLimit,fileChange,time}
 })()

@@ -1,5 +1,7 @@
 # Phase 3G · Daily close and reconciliation cases
 
+The same inbox also accepts [trade-level exceptions](TRADE_RECONCILIATION.md). For those cases submit a corrected tradebook for the original trade date. Balance statements apply only to settled-book cases.
+
 Edge Desk can check the settled paper book after the trading day and keep a record of discrepancies until a second person reviews the evidence. These are paper workflows. Scheduled work cannot trade, deliver securities, change cash balances, approve corrections or resolve cases.
 
 ## Start locally

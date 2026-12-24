@@ -34,7 +34,10 @@ class Assignment(Change):
 
 
 class Submission(Statement, Change):
+    # Trade cases accept larger files. The settled-statement parser retains its 16 KiB limit.
+    csv_text: str = Field(min_length=1, max_length=262144)
     approval_id: CaseID | None = None
+    replacement_batch_id: CaseID | None = None
 
 
 class Review(Change):

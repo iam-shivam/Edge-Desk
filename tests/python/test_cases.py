@@ -37,7 +37,7 @@ def statement(view, text):
     return dict(version=view["version"], revision=view["revision"], as_of=view["as_of"], csv_text=text)
 
 
-class CaseStoreTests(unittest.TestCase):
+class CaseFixture:
     def setUp(self):
         if os.getenv("EDGE_TEST_PG") == "1":
             admin = database_engine()
@@ -92,6 +92,8 @@ class CaseStoreTests(unittest.TestCase):
         item = self.change(self.create(), "assign", owner="staff1")
         return self.change(item, "submit", **statement(self.start, self.start["statement_template"]))
 
+
+class CaseStoreTests(CaseFixture, unittest.TestCase):
     def test_duplicate_normalization_holdings_age_and_private_receipts(self):
         text = MISMATCH + "INFY,4,12.34\n"
         first = self.create(text)

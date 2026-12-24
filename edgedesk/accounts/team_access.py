@@ -25,6 +25,7 @@ PROTECTED = frozenset((
 ))
 # Explicit allow lists. Registering a new route alone does not make it available.
 READ = {
+    "/api/v1/trades": BOOK,
     "/api/v1/daily-close": BOOK, "/api/v1/cases": BOOK,
     "/api/v1/keys": ALL, "/api/v1/usage": ALL, "/api/v1/workspaces": ALL,
     "/api/v1/ops/overview": MONITOR, "/api/v1/ops/metrics": MONITOR,
@@ -37,6 +38,8 @@ READ = {
     AUTH + "/sessions": ALL,
 }
 WRITE = {
+    "/api/v1/trades/settings": CONTROL,
+    "/api/v1/trades/preview": SETTLE, "/api/v1/trades/import": SETTLE,
     "/api/v1/daily-close/policy": CONTROL, "/api/v1/daily-close/retry": CONTROL,
     "/api/v1/cases/import": SETTLE,
     "/api/v1/keys": ALL, "/api/v1/usage/limits": {"admin"},
@@ -57,6 +60,8 @@ WRITE = {
 
 def permitted(method, path, role):
     if method == "GET":
+        if re.fullmatch(r"/api/v1/trades/batches/[1-9][0-9]*", path):
+            return role in BOOK
         if re.fullmatch(r"/api/v1/ops/events/[0-9a-f]{32}", path):
             return role in MONITOR
         if re.fullmatch(r"/api/v1/experiments/[0-9]+(/audit)?", path):

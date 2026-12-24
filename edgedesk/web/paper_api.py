@@ -27,6 +27,8 @@ from edgedesk.risk import risk_api
 from edgedesk.backtesting import replay_api
 from edgedesk.backtesting import experiment_api
 from edgedesk.settlement import posttrade_api
+from edgedesk.settlement import trade_api
+from edgedesk.settlement.trade_store import TradeStore, TradeWorker
 from edgedesk.settlement import close_api
 from edgedesk.settlement.daily_close import DailyClose
 from edgedesk.settlement.close_supervisor import CloseSupervisor
@@ -218,6 +220,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     daily = DailyClose(store, settlement, identity if team else None)
     if team:
         cases = case_store.CaseStore(store, settlement, identity, approvals)
+    trades = TradeStore(store, settlement, cases if team else None)
+    trade_worker = TradeWorker(trades)
     if _hub is None:
         supervisor = CloseSupervisor(daily, store.clock, hub.directory if team else None,
                                      hub.startup if team else None)
@@ -248,8 +252,10 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         await run_in_threadpool(daily.start)
         if team:
             await run_in_threadpool(cases.start)
+        await run_in_threadpool(trades.start)
         await run_in_threadpool(queue.start)
         worker = None
+        trade_worker.start()
         try:
             if run_outbox_worker:
                 dispatcher.start()
@@ -279,6 +285,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             yield
         finally:
             stop.set()
+            await run_in_threadpool(trade_worker.stop)
             if _hub is None:
                 await supervisor.stop()
             else:
@@ -296,7 +303,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 await run_in_threadpool(dispatcher.stop)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.9", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.10", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.team = team
     app.state.daily_close = daily
@@ -333,6 +340,9 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     app.state.experiments = studies
     app.state.experiment_worker = study_worker
     app.state.posttrade = settlement
+    app.state.trades = trades
+    app.state.trade_worker = trade_worker
+    app.include_router(trade_api.router(trades, trade_worker, token))
     app.state.telemetry = telemetry
     app.state.outbox = queue
     app.state.outbox_worker = dispatcher
@@ -422,16 +432,18 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             if request.url.path.startswith(posttrade_api.BASE + "/"):
                 limit = 32768 if request.url.path.endswith("/statement") else 16384
             if team and path.startswith(case_api.BASE + "/") and path.endswith(("/import", "/submit")):
-                limit = 32768
+                limit = 327680 if path.endswith("/submit") else 32768
+            if path in (trade_api.BASE + "/preview", trade_api.BASE + "/import"):
+                limit = 327680
             if path == access.QUEUE:
                 limit = 16384
-            if not length.isdecimal() or len(length)>5 or int(length) > limit:
+            if not length.isdecimal() or len(length)>6 or int(length) > limit:
                 return JSONResponse({"detail":"Use a small JSON request."}, status_code=413)
             if request.headers.get("content-type","").split(";")[0].lower() != "application/json":
                 return JSONResponse({"detail":"Expected application/json."}, status_code=415)
             if (team or path.startswith((API, DERIV, risk_api.BASE, replay_api.BASE,
                                          experiment_api.BASE, posttrade_api.BASE, operations_api.BASE,
-                                         close_api.BASE))) and not secrets.compare_digest(
+                                         close_api.BASE, trade_api.BASE))) and not secrets.compare_digest(
                     request.headers.get("x-edge-csrf","").encode(), token.encode()):
                 return JSONResponse({"detail":"Refresh the paper desk before submitting."}, status_code=403)
         response = await call_next(request)

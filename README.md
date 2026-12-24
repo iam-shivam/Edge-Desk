@@ -17,6 +17,12 @@ Run commands from the repository root. Start **TeamDesk.cmd** for the signed-in 
 
 See the [developer guide](docs/PROJECT_STRUCTURE.md) for the package map, test commands and storage locations.
 
+## Trade reconciliation and charges
+
+Open [Trades & charges](http://127.0.0.1:8787/#trades) in Paper Desk or Team Desk. Select an IST date, check the brokerage and tax schedule, then export a paper CSV or preview a normalized external tradebook. Confirm to record the comparison. Team Desk routes discrepancies to the reconciliation inbox for independent review.
+
+The [walkthrough](docs/TRADE_RECONCILIATION.md) covers matching, background recovery and the API. The [charge guide](docs/CHARGES.md) explains the editable NSE cash equity estimates. These estimates never post to cash or holdings. Back up existing data before migration 0015. SQLite is sufficient.
+
 ## Automated daily close and reconciliation cases
 
 Open **TeamDesk.cmd** for both workflows. The default is local SQLite and simulated trades. Docker is optional.

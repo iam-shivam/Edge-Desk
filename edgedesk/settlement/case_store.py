@@ -11,7 +11,7 @@ from edgedesk.settlement.approval_store import _Journal
 from edgedesk.trading.paper_store import Conflict, transaction
 from edgedesk.settlement import posttrade
 from edgedesk.market.research import IST
-from edgedesk.settlement import statement_check
+from edgedesk.settlement import statement_check, trade_report
 from edgedesk.accounts.team_access import BOOK, CONTROL, SETTLE
 
 
@@ -54,6 +54,7 @@ class CaseStore:
             meta = MetaData()
             self.cases = Table("edge_recon_cases", meta, autoload_with=db)
             self.receipts = Table("edge_recon_receipts", meta, autoload_with=db)
+            self.batches = Table("edge_trade_batches", meta, autoload_with=db)
 
     def _snapshot(self, db):
         # Use the OMS lock and verified settlement history. A fill or adjustment
@@ -80,6 +81,9 @@ class CaseStore:
         query = select(self.cases).where(c.account == self.source, visible)
         history = defaultdict(list)
         ids = query.with_only_columns(c.id)
+        b = self.batches.c
+        trades = {row.case_id: row for row in db.execute(select(b.case_id, b.id, b.trade_date)
+                  .where(b.account == self.source, b.case_id.in_(ids)))}
         events = select(r.case_id, r.event).where(r.account == self.source, r.version.is_not(None),
                                                    r.case_id.in_(ids)).order_by(r.case_id, r.version)
         for case_id, event in db.execute(events):
@@ -88,11 +92,14 @@ class CaseStore:
         for row in db.execute(query.order_by((c.state == "resolved"), c.updated.desc(), c.id.desc())).mappings():
             finished = datetime.fromisoformat(row["resolved"]) if row["resolved"] else clock
             age = max(0, (finished - datetime.fromisoformat(row["created"])).total_seconds())
-            high = any(d["delta_qty"] or abs(d["delta_paise"]) >= 50_000 for d in row["differences"])
+            high = any(d["delta_qty"] or abs(d["delta_paise"]) >= 50_000 or "symbol" in d.get("issues", ())
+                       for d in row["differences"])
             pending = row["state"] == "pending_review"
             stale = pending and (row["owner"] not in members or not report["audit"]["ok"] or
                                  _balance(row["recheck"]) != _balance(report))
             public = {k:v for k,v in row.items() if k not in ("account","statement_digest","recheck")}
+            if trade := trades.get(row["id"]):
+                public.update(trade_batch_id=trade.id, trade_date=trade.trade_date)
             items.append(dict(public, actions=_actions(row, actor), severity="high" if high else "normal",
                               stale=stale, history=history[row["id"]], age_hours=round(age/3600, 1),
                               escalated=not row["resolved"] and age >= 86400))
@@ -129,6 +136,23 @@ class CaseStore:
             maker=actor["username"], version=1, state="open", created=now, updated=now))
         return result.inserted_primary_key[0], 1, dict(state="open", action="import",
             note="Statement differed from the settled book.", message="Reconciliation case opened.")
+
+    def open_trade(self, db, actor, batch, result, now):
+        """Join the importer transaction. The receipt and batch link commit together."""
+        fingerprint = _digest(["trade", batch["id"], batch["digest"]])
+        inserted = db.execute(self.cases.insert().values(
+            account=self.source, as_of=batch["trade_date"], statement_digest=fingerprint,
+            opening_revision=batch["revision"], opening_version=batch["version"],
+            differences=trade_report.breaks(result["lines"]), maker=actor["username"],
+            version=1, state="open", created=now, updated=now))
+        case_id = inserted.inserted_primary_key[0]
+        event = dict(action="import", state="open", at=now, actor=actor["username"],
+                     note=f"Execution discrepancies in trade batch #{batch['id']}.",
+                     message="Trade reconciliation case opened.")
+        db.execute(self.receipts.insert().values(account=self.source, actor_id=actor["id"],
+            request_key=f"trade:{batch['id']}", fingerprint=fingerprint, case_id=case_id,
+            version=1, event=event))
+        return case_id
 
     def _check_approval(self, db, row, report, proposal_id):
         # Resolve the reference against the verified approval log AND the applied
@@ -169,9 +193,28 @@ class CaseStore:
             change.update(owner=owner, state="investigating")
             event.update(owner=owner)
         elif action == "submit":
-            differences, fingerprint = self._compare(report, body)
-            if differences:
-                raise Conflict("The new statement still differs from the settled book. Investigate before submitting.")
+            b = self.batches.c
+            batch = db.execute(select(b.trade_date, b.settings, b.settings_version, b.summary).where(
+                b.account == self.source, b.case_id == case_id)).mappings().first()
+            replacement_id = body.get("replacement_batch_id")
+            if batch:
+                if _balance(report) != _balance(body):
+                    raise Conflict("The book changed. Refresh and check the tradebook again.")
+                replacement = None
+                if replacement_id is not None:
+                    replacement = db.execute(select(self.batches).where(
+                        b.account == self.source, b.id == replacement_id)).mappings().first()
+                    if not replacement:
+                        raise ValueError("Choose a matching trade batch in this account.")
+                    event.update(replacement_batch_id=replacement_id)
+                event.update(settings_version=(replacement or batch)["settings_version"])
+                fingerprint = _digest(trade_report.corrected_rows(report, batch, body, replacement))
+            else:
+                if replacement_id is not None:
+                    raise ValueError("Only trade cases accept replacement batches.")
+                differences, fingerprint = self._compare(report, body)
+                if differences:
+                    raise Conflict("The new statement still differs from the settled book. Investigate before submitting.")
             approval = body.get("approval_id")
             if approval is not None:
                 self._check_approval(db, row, report, approval)

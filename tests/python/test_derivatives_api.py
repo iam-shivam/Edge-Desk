@@ -1,4 +1,5 @@
 """Offline, read-only derivatives API tests against a temporary paper account."""
+import gc
 import os
 import tempfile
 import unittest
@@ -30,6 +31,10 @@ class DerivativesApiTests(unittest.TestCase):
     def setUp(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         engine = database_engine(Path(directory) / "paper.sqlite3")
+        if os.name == "nt":
+            # LIFO cleanup: close the client and pool, then release cyclic
+            # SQLite cursor references before Windows removes the database.
+            self.addCleanup(gc.collect)
         self.addCleanup(engine.dispose)
         now = datetime(2026, 1, 6, 15, 30, tzinfo=IST)
         self.store = PaperStore(engine, clock=lambda: now)
