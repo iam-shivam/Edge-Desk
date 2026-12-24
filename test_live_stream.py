@@ -27,6 +27,45 @@ def kite_packet(symbol="INFY", price=104005, volume=124):
 
 
 class QuoteTests(unittest.TestCase):
+    def test_workspace_poll_uses_only_matching_public_quote_fields(self):
+        class Terminal:
+            LOCK = threading.Lock()
+        for source, field, feed in (("kite", "quotes", pipe.POLL), ("public", "board", pipe.PUBLIC),
+                                    ("monetry", "ticks", pipe.ANGEL)):
+            with self.subTest(source=source):
+                store = type("Store", (), {"source": source})()
+                live = LiveStream(store, bus=EventBus("unit", ""), clock=lambda: AT)
+                live.shared_quotes = True
+                row = dict(price=99.90, stamp=(AT-timedelta(seconds=1)).isoformat(), owner="private")
+                Terminal.STATE = {"source": "other", "ledger": "private", field: {"INFY": row, "XYZ": row}}
+                self.assertIsNone(live._poll_snapshot(Terminal, None))
+                self.assertEqual(live.frame()["cursor"], 0)
+                Terminal.STATE["source"] = source
+                last = live._poll_snapshot(Terminal, None)
+                self.assertEqual(last, {"INFY": {"price": 99.90, "stamp": row["stamp"]}})
+                live._poll_snapshot(Terminal, last)
+                self.assertEqual(live.frame()["bus"]["duplicates"], 0)
+                row.update(price=100.05, stamp=AT.isoformat())
+                live._poll_snapshot(Terminal, last)
+                frame = live.frame()
+                self.assertEqual(frame["cursor"], 2)
+                self.assertEqual(frame["quotes"][0]["feed"], feed)
+                self.assertEqual(frame["quotes"][0]["price"], 10005)
+                self.assertNotIn("private", json.dumps(frame))
+
+    def test_home_monetry_remains_callback_driven(self):
+        class Store:
+            source = "monetry"
+        live = LiveStream(Store(), bus=EventBus("unit", ""), clock=lambda: AT)
+        with patch.object(live, "_accounts", live.quit.wait):
+            live.start()
+            try:
+                self.assertEqual(len(live.threads), 1)
+                live.market({"INFY": dict(price=101.0, stamp=AT.isoformat())})
+                self.assertEqual(live.frame()["quotes"][0]["feed"], pipe.ANGEL)
+            finally:
+                live.close()
+
     def test_kite_connect_full_equity_frame(self):
         packet = struct.pack("!H",2)+kite_packet()+kite_packet("SBIN")
         events = pipe.decode_kite(packet,AT)

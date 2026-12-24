@@ -1,0 +1,84 @@
+/* Workspace, API credential and resource management */
+#clock .pf-switch{display:flex;align-items:center;gap:7px;max-width:100%;padding:6px 10px;font-size:12px}
+#clock .pf-switch svg{flex-shrink:0;color:var(--a)}
+#clock .pf-switch span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(220px,63vw)}
+.pf .ops-top .actions{max-width:100%}
+.pf .pf-heading{margin-bottom:17px}
+.pf .pf-heading h2{margin:0}
+.pf .pf-split,.pf .pf-pair{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(300px,1fr);gap:16px;align-items:start}
+.pf .pf-pair{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.pf .pf-split>div,.pf .pf-pair>div{min-width:0}
+.pf .pf-org,.pf .pf-key,.pf .pf-change{border-top:1px solid var(--border);padding:17px 0}
+.pf .pf-org:last-child,.pf .pf-key:last-child,.pf .pf-change:last-child{padding-bottom:0}
+.pf .pf-org>.row{margin-bottom:13px}
+.pf .pf-org strong,.pf .pf-key strong{font-size:15px}
+.pf .pf-org code,.pf .pf-key code,.pf .ops-top code{font-size:12px}
+.pf .pf-account{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;
+ border:1px solid var(--border);background:#0d1724;border-radius:10px;padding:12px;margin-top:9px}
+.pf .pf-account>div:first-child{flex:1 1 140px;min-width:0}
+.pf .pf-account strong{font-size:14px}
+.pf .pf-account code{display:block;margin-top:3px}
+.pf .pf-identity{border-left:3px solid var(--a);background:#112a31;padding:11px 15px;border-radius:3px 9px 9px 3px}
+.pf .pf-identity>strong{display:block;font-size:18px;margin:2px 0}
+.pf .pf-identity>div{font-size:13px;color:#acbfce}
+.pf .pf-danger{color:var(--r)}
+.pf .pf-danger:hover{background:#36202c;border-color:#773543}
+.pf .pf-org button,.pf .pf-key button{padding:6px 9px;font-size:12px}
+.pf .pf-org button[data-pf=open]{color:var(--a);background:#123334;border-color:#2c5851}
+.pf input:not([type=checkbox]),.pf select{border-color:#33465b;color:#e6eef6;background:#0d1825}
+.pf input:focus-visible,.pf select:focus-visible{outline:1px solid var(--a);outline-offset:1px}
+.pf form label{font-size:13px;color:#b9cce1}
+.pf form small,#pf-switch+small{display:block;margin-top:10px}
+.pf .ops-review .actions{margin-top:12px}
+.pf .ops-review>div:not(.actions){font-size:13px;margin-top:6px}
+.pf .pf-key-owner{font-size:12px;color:var(--mute);margin:7px 0 12px}
+.pf .pf-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;font-size:13px}
+.pf .pf-times dt{color:var(--mute);font-size:12px}
+.pf .pf-times dd{margin:4px 0}
+#pf-key fieldset{margin:16px 0 0;padding:0;border:none;min-width:0;display:grid;gap:7px}
+#pf-key legend{font-size:13px;color:#b9cce1;padding:0 0 8px}
+#pf-key fieldset label{display:flex;align-items:flex-start;gap:10px;border-radius:8px;border:1px solid var(--border);padding:9px 11px;cursor:pointer;background:#0e1825}
+#pf-key fieldset label:has(:checked){background:#153636;border-color:#326d64}
+#pf-key fieldset label:has(:checked) strong{color:var(--a)}
+#pf-key fieldset input{margin:3px 0;accent-color:var(--a);flex-shrink:0;cursor:pointer}
+#pf-key fieldset strong{text-transform:capitalize;color:#dce9fa}
+#pf-key fieldset small{margin-top:2px}
+.pf .pf-reveal{border-color:#34776b;background:#132d31;scroll-margin:12px}
+#pf-secret{width:100%;max-width:none;font:14px/1.5 Consolas,monospace;margin-bottom:10px;user-select:all}
+.pf .scroll+small{display:block;margin-top:10px}
+.pf .pf-meter{padding:15px 0;border-top:1px solid var(--border);--meter:var(--a)}
+.pf .pf-meter.near{--meter:var(--amber)}
+.pf .pf-meter.full{--meter:var(--r)}
+.pf .pf-meter>.row:first-child span{font-size:13px;font-weight:600;color:var(--meter)}
+.pf .pf-meter>.row:last-child{gap:5px}
+.pf .pf-used{font-size:16px;color:var(--mute);margin-top:8px}
+.pf .pf-used strong{font-size:28px;font-weight:600;letter-spacing:-.5px;color:#e9f1fc}
+.pf .pf-meter progress{display:block;margin:7px 0 9px;background:#253449;height:9px;border:0;border-radius:6px;accent-color:var(--meter)}
+.pf .pf-meter progress::-webkit-progress-bar{border-radius:6px;background:#253449}
+.pf .pf-meter progress::-webkit-progress-value{border-radius:6px;background:var(--meter)}
+.pf .pf-meter progress::-moz-progress-bar{border-radius:6px;background:var(--meter)}
+.pf .pf-meter+p{margin-bottom:0;font-size:13px}
+.pf .pf-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+.pf .pf-change>div:not(.row){font-size:13px;color:#bad4f5}
+.pf .pf-change p{margin:8px 0}
+.pf .side-note{margin:0 0 16px}
+@media(max-width:1020px){
+ .pf .pf-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:850px){
+ .pf .pf-split,.pf .pf-pair{grid-template-columns:minmax(0,1fr);gap:0}
+ .pf .pf-split>div:has(#pf-key){order:-1}
+}
+@media(max-width:520px){
+ .pf button{font-size:12px;padding:8px}
+ .pf .pf-account{padding:11px}
+ .pf .pf-account>div:first-child{flex-basis:100%}
+ .pf .pf-account .actions{gap:6px}
+ .pf .pf-org button{font-size:12px;padding:6px}
+ .pf .pf-heading{gap:7px}
+ .pf .pf-meter>.row:first-child{gap:5px}
+ .pf .pf-used strong{font-size:25px}
+ .pf form input,.pf form select{font-size:16px}
+ .pf .pf-fields{gap:8px}
+ .pf .pf-fields label,.pf .pf-times dd{font-size:12px}
+}

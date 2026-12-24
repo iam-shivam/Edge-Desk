@@ -1,6 +1,7 @@
 """Private replay archive concurrency and restart checks in disposable accounts."""
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from datetime import datetime
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -19,8 +20,34 @@ except ImportError as exc:
     raise unittest.SkipTest("Install requirements-test.txt to test replay storage") from exc
 
 import market_replay
+import research
 from paper_store import PaperStore, database_engine, transaction
 from replay_api import Open, ReplayLibrary
+
+
+class SharedFeedTests(unittest.TestCase):
+    def test_share_normalized_candles_only(self):
+        home, child = ReplayLibrary(None, "public"), ReplayLibrary(None, "public")
+        child.share_feed(home.scanner_feed)
+        with self.assertRaises(ValueError):
+            ReplayLibrary(None, "kite").share_feed(home.scanner_feed)
+        cutoff = datetime.max.replace(tzinfo=research.IST)
+        home.observe("INFY", research.demo("INFY"), cutoff)
+        day = max(child.feed["INFY"])
+        token = child.load(Open(source="feed", symbol="INFY", day=day))["session"]
+        bars = child.resolve(token)["bars"]
+        self.assertEqual(bars, home.feed["INFY"][day])
+        self.assertIsNot(bars[0], home.feed["INFY"][day][0])
+        with self.assertRaises(HTTPException):
+            home.resolve(token)
+        private = home.pin("csv", "INFY", day, bars)["session"]
+        with self.assertRaises(HTTPException):
+            child.resolve(private)
+        child.observe("INFY", [], cutoff)
+        self.assertIn(day, home.feed["INFY"])
+        home.observe("INFY", [], cutoff)
+        self.assertFalse(child.feed["INFY"])
+        self.assertEqual(len(child.resolve(token)["bars"]), 75)
 
 
 class ReplayStoreTests(unittest.TestCase):

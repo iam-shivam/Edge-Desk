@@ -99,13 +99,45 @@ def _digest(doc):
                                      allow_nan=False).encode()).hexdigest()
 
 
+class ScannerFeed:
+    """Only normalized scanner candles cross workspace boundaries."""
+    def __init__(self, source):
+        self.source = source
+        self.lock = RLock()
+        self.days = {}
+
+
 class ReplayLibrary:
     """The only paths into SQL are explicit save, archive list and restore."""
     def __init__(self, engine, source, clock=now):
         self.engine, self.account, self.clock = engine, source, clock
-        self.lock = RLock()
-        self.feed = {}
+        self.quota = None
+        self.scanner_feed = ScannerFeed(source)
+        self._observes = True
+        self._opened_lock = RLock()
         self.opened = OrderedDict()
+
+    def share_feed(self, feed):
+        """Subscribe at startup without sharing pins, CSV uploads, quotas or SQL."""
+        if not isinstance(feed, ScannerFeed) or feed.source != self.account:
+            raise ValueError("A shared scanner must use the same market source.")
+        self.scanner_feed = feed
+        self._observes = False
+
+    @property
+    def lock(self):
+        return self.scanner_feed.lock
+
+    @property
+    def feed(self):
+        return self.scanner_feed.days
+
+    @feed.setter
+    def feed(self, days):
+        if not self._observes:
+            raise ValueError("Only the scanner can replace shared candles.")
+        with self.lock:
+            self.scanner_feed.days = days
 
     def start(self):
         with transaction(self.engine, False) as db:
@@ -115,7 +147,7 @@ class ReplayLibrary:
 
     def observe(self, symbol, raw_bars, when):
         """Reuse the scanner's closed candles without another provider request."""
-        if self.account == "demo" or symbol not in SYMS:
+        if not self._observes or self.account == "demo" or symbol not in SYMS:
             return
         days = replay_data.sessions(raw_bars, when)
         with self.lock:
@@ -123,7 +155,7 @@ class ReplayLibrary:
 
     def pin(self, source, symbol, day, bars):
         token = secrets.token_hex(16)
-        with self.lock:
+        with self._opened_lock:
             self.opened[token] = dict(origin=source, symbol=symbol, day=day, bars=bars)
             if len(self.opened) > 32:
                 self.opened.popitem(last=False)
@@ -144,13 +176,13 @@ class ReplayLibrary:
             bars = replay_data.demo(symbol).get(data.day)
         else:
             with self.lock:
-                bars = self.feed.get(symbol, {}).get(data.day)
+                bars = [bar.copy() for bar in self.feed.get(symbol, {}).get(data.day, ())]
         if not bars:
             raise HTTPException(404, "No complete session for this source, stock and date.")
         return self.pin("demo" if data.source == "demo" else self.account, symbol, data.day, bars)
 
     def resolve(self, token):
-        with self.lock:
+        with self._opened_lock:
             if token not in self.opened:
                 raise HTTPException(404, "Replay session expired. Reopen the source or load a saved run.")
             self.opened.move_to_end(token)
@@ -172,6 +204,8 @@ class ReplayLibrary:
             db.execute(select(a.account).where(a.account == self.account).with_for_update()).one()
             key = db.execute(select(t.id).where(t.account == self.account, t.digest == digest)).scalar_one_or_none()
             if key is None:
+                if self.quota is not None:
+                    self.quota.admit(db, "replay", source=self.account)
                 saved = db.execute(self.runs.insert().values(**doc, account=self.account, digest=digest,
                     created=self.clock().isoformat(), model=plan["model"], cursor=plan["cursor"],
                     summary=result["summary"]))
@@ -211,7 +245,7 @@ def router(library, csrf):
 
     @routes.post("/close")
     def close_session(body: Session):
-        with library.lock:
+        with library._opened_lock:
             library.opened.pop(body.session, None)
         return {"closed": True}
 

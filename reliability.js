@@ -213,7 +213,7 @@ const reliabilityDesk=(()=>{
    (entries||'<p>No active alerts reported at this refresh.</p>')+
    `<dl class="rl-facts">${line('API uptime',elapsed(t.uptime_seconds))}${line('Total requests',metric(t.requests))}
     ${line('4xx since startup',metric(t.rejected))}${line('5xx since startup',metric(t.errors))}</dl>
-    ${live()&&accessDesk.can('monitor')?`<a href="${api}/metrics" target="_blank" rel="noopener noreferrer">Prometheus metrics ↗</a>`:''}`)
+    ${live()&&accessDesk.can('monitor')?`<a href="${esc(accessDesk.prefix||'')}${api}/metrics" target="_blank" rel="noopener noreferrer">Prometheus metrics ↗</a>`:''}`)
  }
  function tracePanel(s){
   const hits=s.data.telemetry.recent.filter(x=>!s.trace||x.trace_id===s.trace)

@@ -28,6 +28,7 @@ class LiveStream:
         self.after = None
         self.audit = dict(ok=None, revision=0, decisions=0, postings=0, errors=[], at=None)
         self.next_check = 0
+        self.shared_quotes = False
         self.direct = self.source == "kite" and bool(
             os.getenv("EDGE_KITE_API_KEY") and os.getenv("EDGE_KITE_ACCESS_TOKEN"))
         self.tape = DemoTape() if self.source == "demo" else None
@@ -52,7 +53,7 @@ class LiveStream:
     def market(self, rows):
         """Forward only this profile's source. Never treat receipt time as exchange time."""
         feed = {"kite":POLL, "public":PUBLIC, "monetry":ANGEL}.get(self.source)
-        if self.direct or not feed:
+        if (self.direct and not self.shared_quotes) or not feed:
             return
         received = self.clock()
         for symbol, row in rows.items():
@@ -67,11 +68,27 @@ class LiveStream:
                 with self.lock:
                     self.ignored += 1
 
+    def _poll_snapshot(self, terminal, last):
+        """Copy public fields only. Monetry updates its tick dictionary in place."""
+        field = {"kite": "quotes", "public": "board", "monetry": "ticks"}[self.source]
+        with terminal.LOCK:
+            if self.shared_quotes and terminal.STATE.get("source") != self.source:
+                return last
+            values = terminal.STATE.get(field) or {}
+            rows = {s: {"price": values[s].get("price"), "stamp": values[s].get("stamp")}
+                    for s in SYMS if isinstance(values.get(s), dict)}
+        if not rows:
+            self.set_status("Waiting for a quote snapshot")
+        changed = {s: row for s, row in rows.items() if (last or {}).get(s) != row}
+        if changed:
+            self.market(changed)
+        return rows
+
     def _markets(self):
-        if self.direct:
+        if self.direct and not self.shared_quotes:
             kite_loop(self.quit, self.publish, self.set_status)
             return
-        if self.source == "monetry":
+        if self.source == "monetry" and not self.shared_quotes:
             return  # Existing Monetry SSE reader calls market() for each batch.
         import terminal
         last = None
@@ -81,13 +98,7 @@ class LiveStream:
                     self.publish(item)
                 self.set_status("Simulated tape · independent of paper fills")
             else:
-                with terminal.LOCK:
-                    rows = terminal.STATE.get("board" if self.source == "public" else "quotes", {})
-                if rows is not last:
-                    if not rows:
-                        self.set_status("Waiting for a quote snapshot")
-                    self.market(rows)
-                    last = rows
+                last = self._poll_snapshot(terminal, last)
             self.quit.wait(1 if self.tape else .5)
 
     def decisions(self):
@@ -122,7 +133,7 @@ class LiveStream:
         tasks = [self._accounts]
         if self.bus.status()["mode"] == "redis":
             tasks.append(self._redis)
-        if enable_feeds or self.tape:
+        if self.tape or (enable_feeds and (self.source != "monetry" or self.shared_quotes)):
             tasks.append(self._markets)
         for task in tasks:
             thread = Thread(target=task, name="edge-"+task.__name__, daemon=True)

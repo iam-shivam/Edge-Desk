@@ -6,7 +6,8 @@ const pct=x=>x==null?'—':`<span class="${x<0?'down':'up'}">${x>0?'+':''}${n(x)
 const dt=t=>t?esc(t.slice(0,16).replace('T',' ')):'No timestamp'
 const tabs=['Market radar','Price structure','Options flow','Global markets','News & filings','Strategy lab','Paper trades','Trade journal','Analyst notes','Connections','NSE research','Private bots','Algo comparison','Quant lab','Paper desk','Live stream','Derivatives lab','Portfolio risk','Market replay']
 tabs.push('Backtesting lab','Experiments','Settlement','Financial audit','Account & access','Approvals','Event monitor','Recovery centre','System health')
-const deskRoutes=['paper','stream','derivatives','risk','replay','backtest','experiments','settlement','audit','access','approvals','events','recovery','health']
+tabs.push('Workspaces','API keys','Usage & limits')
+const deskRoutes=['paper','stream','derivatives','risk','replay','backtest','experiments','settlement','audit','access','approvals','events','recovery','health','workspaces','keys','usage']
 function visibleTab(i){
  if(!accessDesk.team())return true
  if(!accessDesk.user()||[6,7,9,11].includes(i))return false
@@ -368,7 +369,7 @@ function render(){
  if(rows.length&&!rows.some(([s])=>s===sym))sym=rows[0][0]
  const d=D.data?.[sym]
  $('clock').innerHTML=`<i>${D.source==='demo'?'SIMULATION':window.SNAPSHOT?'SAVED SNAPSHOT':offline?'DISCONNECTED':'LOCAL WORKER'}</i>${esc(({kite:'Kite candles',monetry:'Monetry / Yahoo · delayed',public:'Public · may be delayed',demo:'Fictional data'})[D.source]||'Starting')} <small>Scan ${dt(D.generated)} IST</small>`
- $('clock').insertAdjacentHTML('beforeend',accessDesk.header())
+ $('clock').insertAdjacentHTML('beforeend',platformDesk.header()+accessDesk.header())
  if(tab!==lastNavTab){
   const nav=$('nav')
   nav.innerHTML=tabs.map((t,i)=>visibleTab(i)?btn(`<span>${String(i+1).padStart(2,'0')}</span>${t}`,'tab',i,i===tab):'').join('')
@@ -391,7 +392,8 @@ function render(){
  if(tab!==18)replayDesk.pause()
  let fn=[radar,structure,options,globalView,news,lab,paperView,journalView,notes,connections,nseView,botsView,comparison,quantView,tradingView,streamView,derivativesView,riskDesk.view,replayDesk.view,
   studyDesk.view,studyDesk.view,settlementDesk.view,settlementDesk.view,accessDesk.view,accessDesk.view,
-  reliabilityDesk.view,reliabilityDesk.view,reliabilityDesk.view][tab]
+  reliabilityDesk.view,reliabilityDesk.view,reliabilityDesk.view,
+  platformDesk.view,platformDesk.view,platformDesk.view][tab]
  $('area').innerHTML=!d&&[1,5].includes(tab)?notice('No five-minute bars available.'+(visibleTab(9)?' Check Connections.':'')):fn(d)
  streamActive(tab===15)
  if(tab===17)riskDesk.refresh()
@@ -400,6 +402,7 @@ function render(){
  if(tab===21||tab===22)settlementDesk.start()
  if(tab===23||tab===24)accessDesk.start()
  if(tab>=25&&tab<=27)reliabilityDesk.start()
+ if(tab>=28&&tab<=30)platformDesk.start()
  document.querySelectorAll('.scroll,.chart').forEach((x,i)=>{if(positions[i]){x.scrollTop=positions[i][0];x.scrollLeft=positions[i][1]}})
 }
 document.addEventListener('click',e=>{

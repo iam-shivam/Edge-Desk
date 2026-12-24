@@ -291,6 +291,9 @@ class IdentityStore:
             return self._issue(db, user, row)
 
     def _revoke(self, db, user_id, sid=None):
+        if sid is None:
+            from api_keys import revoke_owner
+            revoke_owner(db, self.source, user_id, self.clock())
         s = self.sessions.c
         change = self.sessions.update().where(s.account == self.source, s.user_id == user_id,
                                               s.revoked.is_(None))

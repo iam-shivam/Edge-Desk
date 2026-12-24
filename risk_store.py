@@ -48,6 +48,7 @@ class RiskStore:
         if lease_seconds <= 0 or not 1 <= max_attempts <= 20 or retry_seconds < 0:
             raise ValueError("Invalid risk worker timing or attempt limit.")
         self.engine, self.source, self.clock = engine, source, clock
+        self.quota = None
         self.lease_seconds, self.max_attempts = lease_seconds, max_attempts
         self.retry_seconds = retry_seconds
 
@@ -108,6 +109,8 @@ class RiskStore:
                     raise Conflict("Portfolio has changed. Reload its latest version.")
                 db.execute(self.portfolios.update().where(target).values(current_version=version))
             now = self.clock()
+            if self.quota is not None:
+                self.quota.admit(db, "risk", source=self.source)
             saved = db.execute(self.versions.insert().values(
                 account=self.source, portfolio_id=pid, version=version, name=command["name"],
                 created_at=now, request_key=key, fingerprint=fingerprint, payload=command["payload"]))
@@ -180,6 +183,8 @@ class RiskStore:
                 raise ValueError("Risk job not found.")
             if row.status != "dead":
                 raise Conflict("Only dead jobs can be requeued.")
+            if self.quota is not None:
+                self.quota.admit(db, "risk", retry=True, source=self.source)
             now = self.clock()
             db.execute(self.jobs.update().where(self._job(job_id)).values(
                 status="queued", attempts=0, retries=j.retries + 1, due_at=now, updated_at=now, error=None))

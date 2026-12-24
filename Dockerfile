@@ -26,6 +26,7 @@ COPY posttrade.py posttrade_store.py posttrade_api.py operations.css studies.js 
 COPY access.css access.js identity_api.py identity_store.py approval_api.py approval_store.py team_access.py ./
 
 COPY outbox.py financial_events.py observability.py operations_api.py reliability.js reliability.css ./
+COPY api_keys.py key_api.py quota_store.py quota_api.py tenant_directory.py workspace_api.py platform.js platform.css ./
 
 USER 10001:10001
 EXPOSE 8787

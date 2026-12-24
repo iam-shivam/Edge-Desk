@@ -3,6 +3,7 @@
 const accessDesk=(()=>{
  const auth='/api/v1/auth',inbox='/api/v1/approvals'
  const team=()=>!window.SNAPSHOT&&document.body.dataset.team==='true'
+ const prefix=team()?document.body.dataset.prefix||'':''
  let current=null,token='',renewal=null,leaving=false,jump=null
  const raw=(...args)=>window.fetch(...args)
  let direct=raw
@@ -41,7 +42,9 @@ const accessDesk=(()=>{
   const headers={}
   if(current&&path!=='/session'&&path!=='/login')headers['X-Edge-Session']=current.session_id
   if(body!==undefined)Object.assign(headers,{'Content-Type':'application/json','X-Edge-CSRF':token})
-  return transport(auth+path,{method:body===undefined?'GET':'POST',headers,cache:'no-store',
+  // Session bootstrap and rotation use the unwrapped transport, so they also
+  // need the account path before any dashboard requests can be sent.
+  return transport(prefix+auth+path,{method:body===undefined?'GET':'POST',headers,cache:'no-store',
    credentials:'same-origin',redirect:'error',body:body===undefined?undefined:JSON.stringify(body)})
  }
  async function session(){
@@ -61,7 +64,7 @@ const accessDesk=(()=>{
   location.reload()
  }
  function locked(job){
-  return navigator.locks?navigator.locks.request('edge-desk-session',job):job()
+  return navigator.locks?navigator.locks.request('edge-desk-session'+prefix,job):job()
  }
  async function identify(){
   const a=await session()
@@ -80,11 +83,20 @@ const accessDesk=(()=>{
   return renewal
  }
  async function guarded(input,options){
-  const url=new URL(input instanceof Request?input.url:input,location.href)
-  if(url.origin!==location.origin||!url.pathname.startsWith('/api/'))return direct(input,options)
+  const isRequest=input instanceof Request
+  const url=new URL(isRequest?input.url:input,location.href)
+  if(url.origin!==location.origin)return direct(input,options)
+  if(url.pathname.startsWith('/api/'))url.pathname=prefix+url.pathname
+  else if(!url.pathname.startsWith(prefix+'/api/'))return direct(input,options)
   const actor=current
   if(!actor||leaving)throw Error('Sign in again.')
-  const req=new Request(input,options)
+  let req=new Request(isRequest?input:url.href,options)
+  if(isRequest&&req.url!==url.href){
+   // Request URLs are immutable. Remap bounded API bodies as bytes so the
+   // replacement still has a Content-Length for the local HTTP service.
+   req=new Request(url.href,{method:req.method,headers:req.headers,cache:req.cache,
+    signal:req.signal,credentials:req.credentials,body:req.body?await req.arrayBuffer():undefined})
+  }
   req.headers.set('X-Edge-Session',actor.session_id)
   if(req.method==='POST'&&!req.headers.has('X-Edge-CSRF'))req.headers.set('X-Edge-CSRF',token)
   const result=await direct(req.clone(),{redirect:'error'})
@@ -97,7 +109,8 @@ const accessDesk=(()=>{
   const root=document.createElement('div')
   root.id='access-gate'
   root.className='ops ac'
-  const teamName=document.body.dataset.workspace||'Paper trading'
+  const {workspace,org,account}=document.body.dataset
+  const teamName=org&&account?org+' / '+account:workspace||'Paper trading'
   root.innerHTML=`<section>
    <div class="ac-login-top"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>
     <small>TEAM WORKSPACE</small></div>
@@ -107,6 +120,7 @@ const accessDesk=(()=>{
     `<form id="access-login">${userField}${password('password','Password')}
       <div role="alert"></div>${submit('Sign in →')}</form>`}
    <small>Use your local team account. Broker credentials are never needed here.</small>
+   ${prefix?'<p><a href="/#workspaces">← Return to the home workspace</a></p>':''}
   </section>`
   document.body.append(root)
   root.addEventListener('click',e=>{
@@ -141,11 +155,11 @@ const accessDesk=(()=>{
  async function init(){
   if(!team())return true
   direct=window.fetch.bind(window)
+  window.fetch=guarded
   try{
    current=await locked(identify)
    if(!current){login();return false}
   }catch(e){login(e);return false}
-  window.fetch=guarded
   document.body.dataset.ready='true'
   // A restored tab must never surface an older principal's screen.
   window.addEventListener('pageshow',e=>{if(e.persisted)leave()})
@@ -443,5 +457,5 @@ const accessDesk=(()=>{
   })
   run(()=>load())
  }
- return {init,team,user:()=>current,can,csrf:()=>token,header,logout,propose,view,start}
+ return {init,team,prefix,user:()=>current,can,csrf:()=>token,header,logout,propose,view,start}
 })()

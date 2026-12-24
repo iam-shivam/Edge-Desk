@@ -3,6 +3,7 @@ import argparse
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
+import json
 import logging
 import re
 import secrets
@@ -150,7 +151,8 @@ def monitor(store, stop):
 
 
 def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk_worker=True,
-               run_experiment_worker=True, *, team=False, workspace="default", run_outbox_worker=True):
+               run_experiment_worker=True, *, team=False, workspace="default", run_outbox_worker=True,
+               _hub=None, _target=("home", "main"), _slot=None):
     """Use one worker and one account namespace per source. Never send orders."""
     if source not in ("demo", "public", "monetry", "kite"):
         raise ValueError("Invalid research source")
@@ -168,16 +170,43 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         from approval_store import ApprovalStore
         import identity_api
         import approval_api
+        import api_keys
+        import key_api
+        import quota_store
+        import quota_api
+        import workspace_api
+        import tenant_directory
         identity = IdentityStore(store.engine, source, secrets.token_bytes(48))
         approvals = ApprovalStore(store.engine, source)
+        keys = api_keys.APIKeys(store.engine, source, identity)
+        quotas = quota_store.QuotaStore(store.engine, source)
+        hub = _hub
+        if hub is None:
+            def child(book, target, slot):
+                return create_app(source, store=book, run_dashboard=run_dashboard, team=True,
+                                  workspace=workspace, run_risk_worker=run_risk_worker,
+                                  run_experiment_worker=run_experiment_worker,
+                                  run_outbox_worker=run_outbox_worker,
+                                  _hub=hub, _target=target, _slot=slot)
+            hub = workspace_api.Hub(tenant_directory.Directory(identity, workspace, store.clock), child)
+        prefix = tenant_directory.route(*_target).rstrip("/")
         if bus is None:
-            bus = EventBus("edgedesk:team:" + workspace + ":" + source)
+            bus = EventBus("edgedesk:team:" + (_slot or workspace) + ":" + source)
     stop = threading.Event()
     stream = LiveStream(store, bus=bus)
+    if _hub is not None:
+        stream.direct = False  # Only the home instance connects to a broker.
+        stream.shared_quotes = True
     risks = RiskStore(store.engine, source)
     risk_worker = RiskWorker(risks, risk_engine.calculate)
     replays = replay_api.ReplayLibrary(store.engine, source)
+    if team and _hub is None:
+        hub.scanner_feed = replays.scanner_feed
+    elif team:
+        replays.share_feed(hub.scanner_feed)
     studies = ExperimentStore(store.engine, source)
+    if team:
+        risks.quota = studies.quota = replays.quota = quotas
     study_worker = ExperimentWorker(studies)
     settlement = PostTradeStore(store.engine, source)
     queue = Outbox(store.engine, source)
@@ -190,6 +219,10 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         if team:
             await run_in_threadpool(identity.start)
             await run_in_threadpool(approvals.start)
+            await run_in_threadpool(keys.start)
+            await run_in_threadpool(quotas.start)
+            if _hub is None:
+                await run_in_threadpool(hub.directory.start)
         else:
             await run_in_threadpool(access.personal_check, store.engine)
         await run_in_threadpool(risks.start)
@@ -207,7 +240,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 study_worker.start()
             settlement.start_eod(store)
             stream.start(enable_feeds=run_dashboard)
-            if run_dashboard:
+            if run_dashboard and _hub is None:
                 args = terminal.parse(["--source", source])
                 if team:
                     args.workspace = workspace
@@ -218,12 +251,14 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                     args.observe_quotes = stream.market
                 # Research jobs run independently. No --notify, --bots or --updates.
                 threading.Thread(target=terminal.run_jobs, args=(args,), daemon=True).start()
-                if store.scanner:
-                    worker = threading.Thread(target=monitor, args=(store, stop), daemon=True)
-                    worker.start()
+            if run_dashboard and store.scanner:
+                worker = threading.Thread(target=monitor, args=(store, stop), daemon=True)
+                worker.start()
             yield
         finally:
             stop.set()
+            if team and _hub is None:
+                await hub.close()
             await run_in_threadpool(settlement.stop_eod)
             if run_experiment_worker:
                 await run_in_threadpool(study_worker.stop)
@@ -236,10 +271,25 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 await run_in_threadpool(dispatcher.stop)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.7", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.8", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.team = team
+    app.state.accepting = True
     if team:
+        app.state.cookie_prefix = prefix
+        app.state.cookie_tag = _slot or ""
+        app.state.hub = hub
+        app.state.keys = keys
+        app.state.quotas = quotas
+        app.include_router(key_api.router(keys, token))
+        app.include_router(quota_api.router(quotas))
+        app.include_router(workspace_api.router(hub, _target, token))
+
+        @app.exception_handler(quota_store.QuotaExceeded)
+        async def too_many(request, exc):
+            return JSONResponse({"detail":str(exc), "scope":exc.scope}, status_code=429,
+                                headers={"Retry-After":str(exc.retry_after), "Cache-Control":"no-store"})
+
         app.state.identity = identity
         app.state.approvals = approvals
         app.include_router(identity_api.router(identity, token))
@@ -283,6 +333,10 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             return JSONResponse({"detail":"Cross-site request denied."}, status_code=403)
         path = request.url.path
         request.state.user = None
+        rate = None
+        bearer = "authorization" in request.headers
+        if bearer and not team and path.startswith("/api/"):
+            return JSONResponse({"detail":"API keys require Team Desk."}, status_code=401)
         if team:
             public = (request.method == "GET" and (
                 path in ("/", "/api/v1/health", "/favicon.ico") or path[1:] in ASSETS))
@@ -291,7 +345,16 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                               access.AUTH+"/login", access.AUTH+"/refresh", access.AUTH+"/logout"}))
             if not public:
                 try:
-                    principal = await run_in_threadpool(identity.authenticate, request.cookies.get(identity_api.ACCESS, ""))
+                    if bearer:
+                        headers = request.headers.getlist("authorization")
+                        match = re.fullmatch(r"Bearer (edk_[A-Za-z0-9_-]{43})", headers[0]) if len(headers) == 1 else None
+                        principal = await run_in_threadpool(keys.authenticate, match[1]) if match else None
+                        if not principal:
+                            return JSONResponse({"detail":"Invalid or expired API key."}, status_code=401)
+                        if not api_keys.permitted(principal, request.method, path):
+                            return JSONResponse({"detail":"API key scope denied."}, status_code=403)
+                    else:
+                        principal = await run_in_threadpool(identity.authenticate, identity_api.access_cookie(request))
                 except SQLAlchemyError:
                     return JSONResponse({"detail":"Account service is unavailable."}, status_code=503)
                 request.state.user = principal
@@ -299,13 +362,20 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                     observability.set_actor(principal['username'])
                 if not auth_entry:
                     sid = request.headers.get("x-edge-session")
-                    if not principal or (sid is not None and sid != principal["session_id"]):
+                    if not principal or (sid is not None and sid != principal.get("session_id")):
                         return JSONResponse({"detail":"Sign in to this workspace."}, status_code=401)
                     if path in access.PROTECTED:
                         return JSONResponse({"detail":"Submit a request in Approvals. Direct changes are disabled."},
                                             status_code=403)
                     if not access.permitted(request.method, path, principal["role"]):
                         return JSONResponse({"detail":"Your role cannot perform this operation."}, status_code=403)
+                    if not path.startswith((access.AUTH, key_api.BASE, quota_api.BASE, workspace_api.BASE)):
+                        try:
+                            rate = await run_in_threadpool(quotas.consume, principal["id"], principal.get("key_id"))
+                        except quota_store.QuotaExceeded as exc:
+                            return await too_many(request, exc)
+                        except SQLAlchemyError:
+                            return JSONResponse({"detail":"Usage service is unavailable."}, status_code=503)
         else:
             observability.set_actor("personal")
         if request.method == "POST":
@@ -332,6 +402,14 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                     request.headers.get("x-edge-csrf","").encode(), token.encode()):
                 return JSONResponse({"detail":"Refresh the paper desk before submitting."}, status_code=403)
         response = await call_next(request)
+        if bearer and request.state.user and response.headers.get("content-type", "").startswith("application/json"):
+            payload = json.loads(b"".join([chunk async for chunk in response.body_iterator]))
+            if isinstance(payload, dict):
+                payload.pop("csrf", None)
+            response = JSONResponse(payload, status_code=response.status_code)
+        if rate:
+            for field in ("limit", "remaining", "reset"):
+                response.headers["X-RateLimit-" + field.title()] = str(rate[field])
         if run_outbox_worker and request.method == "POST" and path.startswith((API+"/", access.QUEUE, posttrade_api.BASE)):
             dispatcher.wake()
         response.headers.update({
@@ -344,6 +422,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
 
     # Register last so failed authentication and malformed requests also get a trace.
     app.middleware("http")(telemetry.middleware)
+    if team and _hub is None:
+        app.add_middleware(workspace_api.Routes, hub=hub, local_host=local_host)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
@@ -409,10 +489,12 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 or session is not None and not re.fullmatch("[0-9a-f]{32}", session)):
             return await ws.close(code=1008)
         async def authorized():
+            if not app.state.accepting or "authorization" in ws.headers:
+                return False
             if not team:
                 return True
             try:
-                principal = await run_in_threadpool(identity.authenticate, ws.cookies.get(identity_api.ACCESS, ""))
+                principal = await run_in_threadpool(identity.authenticate, identity_api.access_cookie(ws))
                 return principal is not None and principal["role"] in access.BOOK
             except SQLAlchemyError:
                 return False
@@ -426,6 +508,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         heartbeat = 0
         try:
             while not stream.quit.is_set():
+                if not app.state.accepting:
+                    return await ws.close(code=1008)
                 t = asyncio.get_running_loop().time()
                 if t >= heartbeat or stream.bus.status()["cursor"] != last:
                     if not await authorized():
@@ -484,7 +568,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
 
     @app.get("/", include_in_schema=False)
     def dashboard():
-        flags = f' data-team="true" data-workspace="{workspace}" data-source="{source}"' if team else ""
+        flags = (f' data-team="true" data-workspace="{workspace}" data-source="{source}"'
+                 f' data-org="{_target[0]}" data-account="{_target[1]}" data-prefix="{prefix}"') if team else ""
         page = terminal.page()
         if team:
             page = page.replace("PERSONAL WORKSPACE", "TEAM WORKSPACE")

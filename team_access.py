@@ -25,6 +25,7 @@ PROTECTED = frozenset((
 ))
 # Explicit allow lists. Registering a new route alone does not make it available.
 READ = {
+    "/api/v1/keys": ALL, "/api/v1/usage": ALL, "/api/v1/workspaces": ALL,
     "/api/v1/ops/overview": MONITOR, "/api/v1/ops/metrics": MONITOR,
     "/api/v1/ops/events": MONITOR,
     "/api/state": ALL, "/api/health": ALL, "/api/nse": ALL,
@@ -35,6 +36,9 @@ READ = {
     AUTH + "/sessions": ALL,
 }
 WRITE = {
+    "/api/v1/keys": ALL, "/api/v1/usage/limits": {"admin"},
+    "/api/v1/workspaces/organizations": {"admin"}, "/api/v1/workspaces/accounts": {"admin"},
+    "/api/v1/workspaces/status": {"admin"},
     AUTH + "/password": ALL, AUTH + "/revoke": ALL, AUTH + "/users": {"admin"},
     "/api/v1/paper/order": TRADE, "/api/v1/paper/cancel": TRADE, "/api/v1/paper/tick": TRADE,
     "/api/v1/paper/halt": SETTLE, "/api/v1/paper/statement": BOOK,
@@ -58,6 +62,8 @@ def permitted(method, path, role):
             return role in BOOK
         return role in READ.get(path, ())
     if method == "POST":
+        if re.fullmatch(r"/api/v1/keys/[1-9][0-9]*/(rotate|revoke)", path):
+            return role in ALL
         if re.fullmatch(r"/api/v1/ops/events/[0-9a-f]{32}/(retry|replay)", path):
             return role in CONTROL
         if re.fullmatch(AUTH + r"/users/[0-9]+", path):

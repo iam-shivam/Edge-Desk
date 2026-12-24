@@ -243,7 +243,7 @@ INFY,2,3200.00</pre><small>Up to 100 data rows. Use plain amounts without curren
     }finally{clearTimeout(timeout)}
    }
    if(!current(gen))return
-   const url=new URL('/ws/v1/stream',window.location.href)
+   const url=new URL(accessDesk.prefix+'/ws/v1/stream',window.location.href)
    url.protocol=location.protocol==='https:'?'wss:':'ws:'
    url.search=new URLSearchParams({cursor:state.cursor,session:state.data.session}).toString()
    const ws=state.socket=new WebSocket(url)

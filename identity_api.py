@@ -60,14 +60,27 @@ def _call(fn, *args):
         raise HTTPException(422, str(exc)) from exc
 
 
+def _cookie(request, name):
+    tag = getattr(request.app.state, "cookie_tag", "")
+    return name + "_" + tag if tag else name
+
+
+def access_cookie(request):
+    return request.cookies.get(_cookie(request, ACCESS), "")
+
+
+def _path(request):
+    return getattr(request.app.state, "cookie_prefix", "") + "/"
+
+
 def _clear(response, request):
     for key in (ACCESS, REFRESH):
-        response.delete_cookie(key, path="/", httponly=True, samesite="strict",
+        response.delete_cookie(_cookie(request, key), path=_path(request), httponly=True, samesite="strict",
                                secure=request.url.scheme == "https")
 
 
 def _refresh_cookie(request):
-    raw = request.cookies.get(REFRESH, "")
+    raw = request.cookies.get(_cookie(request, REFRESH), "")
     expected = request.headers.get("x-edge-session")
     if expected and raw and raw.partition(".")[0] != expected:
         raise HTTPException(401, "Session changed in another tab.")
@@ -82,14 +95,14 @@ def router(identity, token):
         if identity is None:
             return dict(mode="personal", csrf=token, user=None, refresh_available=False)
         return dict(mode="team", csrf=token, user=request.state.user,
-                    refresh_available=bool(request.cookies.get(REFRESH)))
+                    refresh_available=bool(request.cookies.get(_cookie(request, REFRESH))))
 
     if identity is None:
         return routes
 
     def signed_in(response, request, grant):
         for key, field in ((ACCESS, "access"), (REFRESH, "refresh")):
-            response.set_cookie(key, grant[field], max_age=grant[field+"_age"], path="/",
+            response.set_cookie(_cookie(request, key), grant[field], max_age=grant[field+"_age"], path=_path(request),
                                 httponly=True, samesite="strict", secure=request.url.scheme == "https")
         return dict(mode="team", user=grant["user"], csrf=token, refresh_available=True)
 

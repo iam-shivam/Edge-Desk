@@ -46,6 +46,7 @@ class ExperimentStore:
         if lease_seconds <= 0 or not 1 <= max_attempts <= 20 or retry_seconds < 0:
             raise ValueError("Invalid experiment worker timing or attempt limit.")
         self.engine, self.source, self.clock = engine, source, clock
+        self.quota = None
         self.lease, self.limit, self.delay = lease_seconds, max_attempts, retry_seconds
 
     def start(self):
@@ -107,6 +108,8 @@ class ExperimentStore:
             return {"id": run_id}
 
     def _insert(self, db, fields):
+        if self.quota is not None:
+            self.quota.admit(db, "experiment", source=self.source)
         now = self.clock()
         saved = db.execute(self.runs.insert().values(**fields, account=self.source, created=now,
                                                    updated=now, due_at=now, status="queued"))
@@ -155,6 +158,8 @@ class ExperimentStore:
             if action == "cancel" and row.status in PENDING:
                 values = dict(status="cancelled")
             elif action == "retry" and row.status in ("failed", "cancelled"):
+                if self.quota is not None:
+                    self.quota.admit(db, "experiment", retry=True, source=self.source)
                 values = dict(status="queued", streak=0)
             else:
                 raise Conflict("Experiment state changed. Refresh before trying this action again.")

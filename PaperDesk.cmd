@@ -39,6 +39,9 @@ if errorlevel 1 goto error
 exit /b 0
 :team
 echo Starting Team Desk. Sign in at http://127.0.0.1:8787/#access
+echo Workspaces: http://127.0.0.1:8787/#workspaces
+echo API keys: http://127.0.0.1:8787/#keys
+echo Usage and limits: http://127.0.0.1:8787/#usage
 echo The first launch prompts for a new administrator in this terminal.
 "%PAPER_PY%" -B paper_api.py --source demo --team --setup
 if errorlevel 1 goto error

@@ -90,3 +90,11 @@ migrations/versions/**
 !operations_api.py
 !reliability.js
 !reliability.css
+!api_keys.py
+!key_api.py
+!quota_store.py
+!quota_api.py
+!tenant_directory.py
+!workspace_api.py
+!platform.js
+!platform.css

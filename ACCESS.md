@@ -25,9 +25,13 @@ python paper_api.py --team --workspace training --source demo
 
 **PaperDesk.cmd** still opens personal mode without sign-in or approvals. It uses a separate book. **Sample.html** is an offline demonstration. It cannot administer users or post decisions. Personal bots, journal entries, saved personal trades and delivery settings are excluded from Team Desk. A data source selected by the host can still supply market data to signed-in users.
 
+## Multiple paper accounts
+
+The original workspace is `home/main`. From [Workspaces](http://127.0.0.1:8787/#workspaces), its administrators can add organizations and accounts, or suspend access. Each additional account has independent users, roles and sessions. Create its members from **Access** after signing in to that account. See [Workspaces and API access](PLATFORM.md) for storage, keys and limits.
+
 ## Who can do what
 
-The server checks each request. The dashboard hides unavailable actions. Each account has one role and everyone in a given workspace and source shares its paper book.
+The server checks each request. The dashboard hides unavailable actions. Each member has one role per paper account. Members of the same account and source share its paper book.
 
 | Role | Paper book | Financial approvals | Other access |
 | --- | --- | --- | --- |

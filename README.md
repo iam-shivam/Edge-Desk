@@ -2,6 +2,16 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Workspaces, API keys and usage limits
+
+Start **TeamDesk.cmd** on Windows or run `python paper_api.py --team --source demo --setup` after installing the Python dependencies. SQLite works locally without Docker. Your existing team book stays at the home address.
+
+- [Workspaces](http://127.0.0.1:8787/#workspaces) lets a home administrator create an organization and separate paper accounts. Each account has its own members, ledger, approvals, jobs and sign-in.
+- [API keys](http://127.0.0.1:8787/#keys) issues expiring, read-only credentials for scripts. Rotate or revoke a key without changing a browser password.
+- [Usage & limits](http://127.0.0.1:8787/#usage) shows request counts, daily saves and active job slots. An account administrator can change limits with an audited reason.
+
+See the [account isolation walkthrough](PLATFORM.md) for a two-account demo, Python example, defaults, recovery and tests. Personal mode and the offline sample show fictional examples of these pages.
+
 ## Financial events and observability
 
 Start **PaperDesk.cmd** or **TeamDesk.cmd**. The [Event monitor](http://127.0.0.1:8787/#events) links a paper posting to its approval and delivery history. In the [Recovery centre](http://127.0.0.1:8787/#recovery) you can retry failed deliveries and verify a completed event without placing another order. [System health](http://127.0.0.1:8787/#health) shows request latency, traces, queue depth and alerts.
