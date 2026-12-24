@@ -11,7 +11,7 @@ class ServiceTests(unittest.TestCase):
             th=threading.Thread(target=srv.serve_forever,daemon=True)
             th.start()
             try:
-                for path,expected in [('/',200),('/app.js',200),('/style.css',200),('/api/state',200),
+                for path,expected in [('/',200),('/app.js',200),('/quant.js',200),('/style.css',200),('/api/state',200),
                     ('/api/health',200),('/local/private.xml',404),('/../journal.csv',404)]:
                     c=http.client.HTTPConnection(*srv.server_address,timeout=4)
                     c.request('GET',path)

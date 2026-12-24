@@ -12,6 +12,7 @@ A personal, read-only Python service for comparing Indian equities, monitoring i
 
 ## New research tools
 
+- Open **Quant lab** to screen 15 stock pairs, replay statistical arbitrage trades, compare three portfolio allocations and explore Monte Carlo risk in rupees. [Study design and controls](QUANT_LAB.md) explains the training dates, evaluation periods, costs and limitations.
 - Select **Algo comparison** for trend, momentum, and mean-reversion simulations on matching dates. Switch the stock and choose 252 or 756 sessions. Inspect returns, closing drawdown, higher trading costs, individual simulated trades and the nine moving-average combinations.
 - **Market radar** and **Price structure** include a five-minute VWAP estimate and an external GoCharting shortcut. **NSE research** also links to the selected stock. Confirm the destination ticker before interpreting a chart.
 - For optional read-only OpenAlgo quotes, run **OpenAlgo.cmd** after starting a trusted local OpenAlgo installation. It opens a separate public-data worker on port 8766. No broker or package is required for the standard comparison.

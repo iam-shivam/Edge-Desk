@@ -31,10 +31,11 @@ def public_history(s):
         rows.append([day,o*scale,h*scale,l*scale,adj[i],v or 0])
     return rows
 
-def histories(cost):
+def histories(cost,series=None):
     def get(s):
         try:
             bars=public_history(s)
+            if series is not None: series[s]=bars
             out=walk(bars,cost)
             out['comparison']=compare(bars,cost)
             out.update(start=bars[0][0].date().isoformat(),end=bars[-1][0].date().isoformat(),count=len(bars))
@@ -43,7 +44,7 @@ def histories(cost):
             return s,dict(summary='Daily data unavailable · '+type(e).__name__,folds=[])
     with ThreadPoolExecutor(2) as pool: return dict(pool.map(get,SYMS))
 
-def synthetic_history(cost):
+def synthetic_history(cost,series=None):
     """Deterministic, entirely fictional teaching data. No remote traffic."""
     from datetime import timedelta
     import random
@@ -61,8 +62,21 @@ def synthetic_history(cost):
             opening=price*math.exp(rng.gauss(0,.005))
             price=opening*math.exp(rng.gauss(.0002,.013))
             bars.append([day,opening,max(opening,price)*1.003,min(opening,price)*.997,price,10000])
+        if series is not None: series[symbol]=bars
         samples[symbol]=dict(comparison=compare(bars,cost),folds=[],summary='Fictional daily comparison only.')
     return samples
+
+def daily_bundle(cost,demo=False):
+    """Keep a single data vintage for the individual and multi-stock studies."""
+    series={}
+    results=(synthetic_history if demo else histories)(cost,series)
+    try:
+        import quant_lab
+        quant=quant_lab.build(series,cost,SYMS)
+        json.dumps(quant,allow_nan=False)
+    except Exception as exc:
+        quant={'errors':['Quant lab unavailable · '+type(exc).__name__]}
+    return dict(histories=results,quant=quant)
 
 def indices():
     out={}

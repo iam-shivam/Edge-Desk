@@ -24,6 +24,8 @@ def publish(name,fn):
         with LOCK:
             if name=='scanner':
                 put(**value,brief=engine.summary(value),ai='')
+            elif name=='histories':
+                put(**value)
             elif name in ('nse_history','nse_market'):
                 field='research' if name=='nse_history' else 'movers'
                 combined={**STATE.get('nse',{}),field:value}
@@ -36,12 +38,15 @@ def publish(name,fn):
         if name=='openalgo': status=value['status']
         if name in ('nse_history','nse_market') and value.get('errors'):
             status='Partial' if value.get('bars') or value.get('rows') else 'Unavailable'
-        if name=='histories' and any(not x.get('folds') and not x.get('comparison') for x in value.values()): status='Partial'
+        if name=='histories' and (value['quant'].get('errors') or any(
+                not x.get('folds') and not x.get('comparison') for x in value['histories'].values())):
+            status='Partial'
         if name in ('indices','board','quotes') and not value: status='Empty response'
     except Exception as e:
         status='Unavailable · '+type(e).__name__
         with LOCK:
             if name=='scanner': put(data={},errors=['Scan failed'],brief=[],ai='')
+            elif name=='histories': put(histories={},quant={'errors':['Daily research worker unavailable']})
             elif name in ('nse_history','nse_market'):
                 part='research' if name=='nse_history' else 'movers'
                 put(nse={**STATE.get('nse',{}),part:{},'errors':['NSE worker unavailable']})
@@ -95,7 +100,7 @@ def run_jobs(a):
                 delay=min(freq,max(1,(next_open-t).total_seconds()))
             time.sleep(max(1,delay))
     tasks={'nse_market':(nse_mcp.movers,300,1800),'nse_history':(nse_mcp.research,3600,3600),
-           'context':(context_feed.collect,900,3600),'histories':(lambda:feeds.histories(a.cost),21600,3600),
+           'context':(context_feed.collect,900,3600),'histories':(lambda:feeds.daily_bundle(a.cost),21600,3600),
            'indices':(feeds.indices,300,1800),'monetry':(mon_status,60,300),
            'options':(option_data,90,900),'board':(feeds.monetry_board,60,900)}
     if source=='public': tasks['board']=(feeds.public_board,300,1800)
@@ -106,7 +111,7 @@ def run_jobs(a):
         tasks.pop('board')
     if demo:
         tasks={'context':(context_feed.demo,0,0),'options':(lambda:{s:options_flow.demo(s) for s in ('NIFTY','BANKNIFTY')},0,0),
-               'histories':(lambda:feeds.synthetic_history(a.cost),0,0)}
+               'histories':(lambda:feeds.daily_bundle(a.cost,demo=True),0,0)}
     jobs=[(scanner,300,1800)]+[(lambda k=k,f=f:publish(k,f),x,y) for k,(f,x,y) in tasks.items()]
     if a.snapshot or demo:
         with ThreadPoolExecutor(5) as pool:
@@ -131,6 +136,7 @@ def payload():
 def page(snapshot=False):
     doc=(ROOT/'index.html').read_text(encoding='utf8')
     if snapshot:
+        doc=doc.replace('<script src="/quant.js"></script>','<script>'+(ROOT/'quant.js').read_text(encoding='utf8')+'</script>')
         doc=doc.replace('<link rel="stylesheet" href="/style.css">','<style>'+(ROOT/'style.css').read_text(encoding='utf8')+'</style>')
         doc=doc.replace('<script src="/app.js"></script>','<script>window.SNAPSHOT='+payload().replace('<',r'\u003c')+';</script><script>'+(ROOT/'app.js').read_text(encoding='utf8')+'</script>')
     return doc
@@ -175,7 +181,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception: return self.send_error(503)
         elif self.path=='/api/health':
             with LOCK: body,kind=json.dumps(STATE['health']),'application/json'
-        elif self.path in ('/style.css','/app.js'):
+        elif self.path in ('/style.css','/app.js','/quant.js'):
             body=(ROOT/self.path[1:]).read_text(encoding='utf8')
             kind='text/css' if self.path.endswith('css') else 'text/javascript'
         else: return self.send_error(404)

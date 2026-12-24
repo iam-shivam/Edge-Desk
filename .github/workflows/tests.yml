@@ -29,7 +29,9 @@ jobs:
         with:
           node-version: "22"
       - name: Check browser script syntax
-        run: node --check app.js
+        run: |
+          node --check app.js
+          node --check quant.js
       - name: Run standard library tests with mocked feeds
         env:
           PYTHONUTF8: "1"

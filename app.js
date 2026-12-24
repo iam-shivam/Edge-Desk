@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id), arr=x=>Object.entries(x||{}), esc=x=>St
 const n=(x,p=2)=>Number.isFinite(x)?x.toLocaleString('en-IN',{maximumFractionDigits:p,minimumFractionDigits:0}):'—'
 const pct=x=>x==null?'—':`<span class="${x<0?'down':'up'}">${x>0?'+':''}${n(x)}%</span>`,money=x=>x==null?'—':'₹'+n(x)
 const dt=t=>t?esc(t.slice(0,16).replace('T',' ')):'No timestamp'
-const tabs=['Market radar','Price structure','Options flow','Global markets','News & filings','Strategy lab','Paper trades','Trade journal','Analyst notes','Connections','NSE research','Private bots','Algo comparison']
+const tabs=['Market radar','Price structure','Options flow','Global markets','News & filings','Strategy lab','Paper trades','Trade journal','Analyst notes','Connections','NSE research','Private bots','Algo comparison','Quant lab']
 const box=(title,body)=>`<section><h2>${title}</h2>${body}</section>`
 const tile=(name,value,detail='')=>`<div class="tile"><small class="cap">${name}</small><div class="big">${value}</div><small>${detail}</small></div>`
 const tiles=(x)=>`<div class="tiles">${x.join('')}</div>`
@@ -350,16 +350,23 @@ document.addEventListener('input',e=>{
  if(e.target.id==='nse-symbol')nseUI.ticker=e.target.value
 })
 document.addEventListener('change',e=>{if(e.target.id==='nse-range')nseUI.months=Number(e.target.value)})
+let lastNavTab=-1
 function render(){
  const rows=tab===12&&arr(D.histories).length?arr(D.histories):arr(D.data)
  if(rows.length&&!rows.some(([s])=>s===sym))sym=rows[0][0]
  const d=D.data?.[sym]
  $('clock').innerHTML=`<i>${D.source==='demo'?'SIMULATION':window.SNAPSHOT?'SAVED SNAPSHOT':offline?'DISCONNECTED':'LOCAL WORKER'}</i>${esc(({kite:'Kite candles',monetry:'Monetry / Yahoo · delayed',public:'Public · may be delayed',demo:'Fictional data'})[D.source]||'Starting')} <small>Scan ${dt(D.generated)} IST</small>`
- $('nav').innerHTML=tabs.map((t,i)=>btn(`<span>${String(i+1).padStart(2,'0')}</span>${t}`,'tab',i,i===tab)).join('')
+ if(tab!==lastNavTab){
+  const nav=$('nav')
+  nav.innerHTML=tabs.map((t,i)=>btn(`<span>${String(i+1).padStart(2,'0')}</span>${t}`,'tab',i,i===tab)).join('')
+  const active=nav.children[tab]
+  if(active&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft=active.offsetLeft-nav.offsetLeft-(nav.clientWidth-active.offsetWidth)/2
+  lastNavTab=tab
+ }
  $('head').innerHTML=`<div class="row"><h1>${tabs[tab]}</h1>${[0,1,5,12].includes(tab)&&rows.length?`<select id="stock" aria-label="Active stock">${rows.map(([s])=>`<option ${s===sym?'selected':''}>${esc(s)}</option>`).join('')}</select>`:''}</div>`
  $('issues').textContent=offline?'Worker unreachable. The display is frozen.':D.errors?.length?D.errors.length+' scan issues · see Connections':!window.SNAPSHOT&&D.source!=='demo'&&D.generated&&Date.now()-Date.parse(D.generated)>360000?'Last scan is older than six minutes. Check timestamps.':''
  let positions=[...document.querySelectorAll('.scroll,.chart')].map(x=>[x.scrollTop,x.scrollLeft])
- let fn=[radar,structure,options,globalView,news,lab,paperView,journalView,notes,connections,nseView,botsView,comparison][tab]
+ let fn=[radar,structure,options,globalView,news,lab,paperView,journalView,notes,connections,nseView,botsView,comparison,quantView][tab]
  $('area').innerHTML=!d&&[1,5].includes(tab)?notice('No five-minute bars available. Check Connections.'):fn(d)
  document.querySelectorAll('.scroll,.chart').forEach((x,i)=>{if(positions[i]){x.scrollTop=positions[i][0];x.scrollLeft=positions[i][1]}})
 }
@@ -384,7 +391,12 @@ document.addEventListener('click',e=>{
  if(b.dataset.horizon)horizon=b.dataset.horizon
  if(b.dataset.model)model=b.dataset.model
  if(b.dataset.vwap)vwapOn=!vwapOn
+ if(b.dataset.qview)quantUI.view=b.dataset.qview
+ if(b.dataset.qpair)quantUI.pair=b.dataset.qpair
+ if(b.dataset.qmodel)quantUI.model=b.dataset.qmodel
+ if(b.dataset.qperiod)quantUI.period=b.dataset.qperiod
  render()
+ if(b.dataset.qpair)document.querySelector('#q-focus')?.scrollIntoView({block:'start'})
 })
 document.addEventListener('change',e=>{if(e.target.id==='stock'){sym=e.target.value;render()}})
 document.addEventListener('input',e=>{if(e.target.id==='finder'){
@@ -402,5 +414,5 @@ async function refresh(){
  busy=false
  if(!['INPUT','SELECT'].includes(document.activeElement?.tagName)||(offline&&tab!==10))render()
 }
-if(window.SNAPSHOT){if(D.nse?.research)tab=10;if(D.botExamples)tab=11;if(D.histories?.RELIANCE?.comparison)tab=12;render()}
+if(window.SNAPSHOT){if(D.nse?.research)tab=10;if(D.botExamples)tab=11;if(D.histories?.RELIANCE?.comparison)tab=12;if(D.quant?.pairStudy)tab=13;render()}
 else{refresh();setInterval(refresh,4000)}

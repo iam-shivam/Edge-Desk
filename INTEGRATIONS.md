@@ -38,12 +38,13 @@ The review covered repository metadata and upstream documentation. Only the opti
 | Time-series momentum | Long when the latest adjusted close exceeds the close 63 sessions earlier. | This compares each stock with itself. Cross-sectional rotation would require a point-in-time universe. |
 | Mean reversion | Enter below the 20-close mean minus 1.5 population standard deviations. Exit at or above that mean. | No stop or leverage. A declining stock can stay below the mean for months. |
 | VWAP | Intraday cumulative sum of bar volume times (high + low + close) / 3, divided by cumulative volume. Session resets at the open. | Approximate five-minute benchmark. No tick-level execution or order slicing. |
-| Portfolio and risk | Same-window buy-and-hold comparison, equity per ₹100, drawdown, time invested, increased cost scenario and simulated trade log. | One stock per test. There is no portfolio optimizer. |
-| Statistical arbitrage | Existing peer correlations are descriptive. A future pairs study should fit the hedge ratio and test spread stationarity on prior data only. | Correlation alone is insufficient. No paired orders. |
+| Portfolio optimization | [Quant lab](QUANT_LAB.md) compares equal weights, inverse volatility and constrained minimum variance on a common 126-session evaluation. | Long-only fractional holdings. Entry weights may drift. |
+| Monte Carlo risk | Joint five-session return blocks, percentile bands, tail loss and maximum drawdown across 1,500 paths. | Calibration excludes the evaluation period. Scenarios rebalance daily before fees. |
+| Pairs and statistical arbitrage | Frozen log-price regressions, simulated residual tests corrected for all pairs, spread and trade replays with next-close fills. | Diagnostic long/short results omit borrow availability, financing and margin. No paired orders. |
 | Derivatives | Monetry near-ATM chain, IV and OI observations when authenticated. | A historical options test needs timestamped chains and contract histories. Today's chain cannot reconstruct expired contracts. |
 | Machine learning | No new models trained. | [NSE MCP terms](https://www.nseindia.in/nse-mcp) do not grant AI training or commercial rights. |
 
-### Comparison conventions
+### Single-stock comparison conventions
 
 - Inputs come from the existing Yahoo Finance daily chart path. Multiplying each day's open, high, low and close by adjusted close / close keeps the OHLC scale consistent. These are revised historical records, subject to vendor gaps and adjustments.
 - Start with 100 in cash using earlier records to initialize indicators. At a session's open, take the state known at the preceding close. Hold zero or one fully funded fractional position. Exit at the following open when the condition turns off. Force any remaining position out at the window's last close. Hold cash at zero interest. Use no separate dividend credit.
