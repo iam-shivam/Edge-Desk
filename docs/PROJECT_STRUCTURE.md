@@ -27,7 +27,7 @@ Use Python 3.11 or later. Research can run with the standard library. For the pa
 | [derivatives](../edgedesk/derivatives/) | Pricing, sensitivities, chains and volatility modeling |
 | [backtesting](../edgedesk/backtesting/) | Historical replay, walk-forward experiments, results and study validation |
 | [risk](../edgedesk/risk/) | Risk calculation, versioned portfolios and worker jobs |
-| [trading](../edgedesk/trading/) | Simulated orders, ledger, account storage and opening balances |
+| [trading](../edgedesk/trading/) | Simulated orders, [matching engine](../edgedesk/trading/matching.py), [market depth](MARKET_DEPTH.md), ledger, account storage and opening balances |
 | [settlement](../edgedesk/settlement/) | Settlement, approvals, daily audits, [trade matching](TRADE_RECONCILIATION.md), [charges](CHARGES.md), [corporate actions](ENTITLEMENTS.md), [portfolio NAV](PORTFOLIO_NAV.md) and reconciliation cases |
 | [operations](../edgedesk/operations/) | Transactional outbox, monitoring, traces and delivery history |
 | [diagnostics](../edgedesk/diagnostics/) | Offline checks, recovery drills and optional comparisons |

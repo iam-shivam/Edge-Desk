@@ -80,7 +80,7 @@ jobs:
           EDGE_TEST_REDIS_URL: redis://127.0.0.1:6379/0
         run: >-
           python -B -m unittest -v
-          tests.python.test_oms_core tests.python.test_paper_api
+          tests.python.test_oms_core tests.python.test_matching tests.python.test_paper_api
           tests.python.test_stream_bus tests.python.test_statement_check
           tests.python.test_live_stream tests.python.test_derivatives_api
           tests.python.test_risk_api tests.python.test_risk_store tests.python.test_risk_engine

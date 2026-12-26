@@ -2,6 +2,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 from edgedesk.market.research import SYMS, demo
 from edgedesk.trading import oms_core
+from edgedesk.trading.matching import OrderBook
 
 
 def paise(value):
@@ -20,6 +21,22 @@ def initialize(command, at):
     for symbol, price in command["quotes"].items():
         oms_core.apply(account, dict(action="tick", symbol=symbol, price=price, volume=1000), at)
     return account
+
+
+def depth_example():
+    """A read-only offline depth sample from the same matching engine."""
+    anchor = opening()["quotes"]["RELIANCE"]
+    book = OrderBook(anchor)
+    tape = []
+    for step in range(8):
+        book.replenish(step)
+        side = "SELL" if step % 2 else "BUY"
+        _, _, trades = book.submit(side, 1 + step * 7 % 12)
+        for trade in trades:
+            tape.insert(0, dict(trade, side=side, at=f"2025-02-14T15:29:5{step}+05:30"))
+    return dict(symbol="RELIANCE", anchor=anchor, at=tape[0]["at"], bids=book.depth("BUY"),
+                asks=book.depth("SELL"), tape=tape[:16], active=[], recent=[],
+                available=10_000_000, reserved=0, shares=0, max_order=2_500_000)
 
 
 def example():

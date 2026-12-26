@@ -154,7 +154,7 @@ function simulator(a){
 function orderBook(a){
  const rows=a.orders.map(o=>{
   const tint=o.status==='FILLED'?'up':active(o)?'amber':'muted'
-  const state=`<span class="${tint}">${esc(o.status)}</span>${o.triggered?' · triggered':''}`
+  const state=`<span class="${tint}">${esc(o.status)}</span>${o.triggered?' · triggered':''}${o.venue==='depth'?' · Depth '+esc(o.tif):''}`
   const cancel=!window.SNAPSHOT&&accessDesk.can('trade')&&active(o)?`<button type="button" class="pd-danger" data-pd-click="cancel" data-pd-cancel="${o.id}" aria-label="Cancel order ${o.id}"${disable(locked())}>Cancel</button>`:''
   const link=`<button type="button" data-pd-click="journal" data-pd-id="${o.id}" title="View ledger entries for this order">#${o.id}</button>`
   return [link,esc(o.symbol),`<span class="${o.side==='BUY'?'up':'down'}">${esc(o.side)}</span> ${esc(o.kind)}`,
@@ -188,7 +188,8 @@ function view(){
  const manual=writable&&d.feed==='simulated'
  const review=!window.SNAPSHOT&&accessDesk.can('risk')&&document.body.dataset.paperDesk&&a.positions.length?
   '<div class="actions"><button data-risk-paper>Review holdings in Portfolio risk →</button><button data-tab="21">Review settlement →</button></div><br>':''
- return `<div class="pd">${banner(d)}${balances(a)}${review}<div class="half">${writable?ticket(a):quotes(a)}${risk(a)}</div>
+ const depth=d.feed==='simulated'?'<div class="row dx-link"><span>Simulated exchange · Price-time matching on a shared paper balance</span><button data-tab="36">Market depth →</button></div>':''
+ return `<div class="pd">${banner(d)}${balances(a)}${depth}${review}<div class="half">${writable?ticket(a):quotes(a)}${risk(a)}</div>
   ${manual?simulator(a):''}${orderBook(a)}${holdings(a)}${ledger(a)}
   ${writable?quotes(a):''}</div>`
 }

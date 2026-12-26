@@ -6,6 +6,8 @@ No broker, network, random source, commission or interest is involved.
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
+from edgedesk.trading.matching import OrderBook
+
 IST = timezone(timedelta(hours=5, minutes=30))
 DEFAULT_LIMITS = dict(max_order=2_500_000, max_symbol=5_000_000,
                       max_gross=10_000_000, daily_loss=300_000)
@@ -174,7 +176,7 @@ def _match(s, symbol, now):
     quote = s["quotes"][symbol]
     price = quote["price"]
     for o in s["orders"]:
-        if o["symbol"] != symbol or o["status"] not in PENDING:
+        if o["symbol"] != symbol or o["status"] not in PENDING or o.get("venue") == "depth":
             continue
         buy = o["side"] == "BUY"
         if o["kind"] == "LIMIT" and (price > o["price"] if buy else price < o["price"]):
@@ -195,7 +197,7 @@ def _match(s, symbol, now):
         o.update(status="FILLED" if o["filled"] == o["qty"] else "PARTIAL", updated=now)
 
 
-def _place(s, command, now):
+def _reserve(s, command, now):
     symbol = _symbol(command)
     if s["halted"]:
         raise ValueError("Paper trading is halted.")
@@ -227,15 +229,82 @@ def _place(s, command, now):
     s["orders"].append(o)
     if side == "BUY":
         _post(s, now, o, "Reserve cash", HELD, FREE, value)
-    _match(s, symbol, now)
     return o
+
+
+def resting(state, symbol):
+    return [o for o in state["orders"] if o.get("venue") == "depth"
+            and o["symbol"] == symbol and o["status"] in PENDING]
+
+
+def _exchange(s, cmd, now):
+    """Replay the server's external queue against the authoritative reservations."""
+    symbol = _symbol(cmd)
+    if s["halted"]:
+        raise ValueError("Paper trading is halted.")
+    if symbol not in s["quotes"] or cmd["market"]["anchor"] != s["quotes"][symbol]["price"]:
+        raise ValueError("The reference mark changed. Refresh market depth.")
+    incoming = None
+    if cmd.get("replace_id") is not None:
+        key = _positive(cmd["replace_id"], "original order ID")
+        prior = next((o for o in resting(s, symbol) if o["id"] == key), None)
+        if not prior or prior["side"] != cmd["side"] or prior["filled"] != cmd["expected_filled"]:
+            raise ValueError("Original order changed. Check its fills before replacing it.")
+        _cancel(s, prior, now, "Replaced by a new exchange order")
+    book = OrderBook.restore(cmd["market"], resting(s, symbol))
+    if cmd.get("flow"):
+        _, _, trades = book.submit(cmd["side"], cmd["qty"])
+    else:
+        if cmd["kind"] not in ("MARKET", "LIMIT"):
+            raise ValueError("Choose a market or limit order.")
+        incoming = _reserve(s, cmd, now)
+        priority, left, trades = book.submit(cmd["side"], cmd["qty"], cmd.get("price"),
+                                             cmd["tif"], incoming["id"])
+        incoming.update(venue="depth", priority=priority, tif=cmd["tif"])
+        if cmd.get("replace_id"):
+            incoming["replaces"] = cmd["replace_id"]
+    for trade in trades:
+        if not trade["order_id"]:
+            continue
+        order = s["orders"][trade["order_id"]-1]
+        qty = trade["qty"]
+        amount = qty * trade["price"]
+        buy = order["side"] == "BUY"
+        realized = 0
+        if not buy:
+            pos = s["positions"][symbol]
+            realized = amount - _allocate(pos["cost"], qty, pos["qty"])
+        if not (_buy if buy else _sell)(s, order, now, qty, amount):
+            # Nothing is published on a failed match, including all earlier
+            # price levels or the cancellation leg of a replacement.
+            raise ValueError(order["reason"])
+        order["filled"] += qty
+        order["value"] += amount
+        order.update(status="FILLED" if order["filled"] == order["qty"] else "PARTIAL",
+                     updated=now)
+        trade.update(realized=realized, side=order["side"])
+    if incoming:
+        if left and cmd["tif"] == "IOC":
+            _cancel(s, incoming, now, "IOC remainder cancelled")
+        message = (f"Exchange #{incoming['id']} · {incoming['filled']} of {incoming['qty']} filled"
+                   + (f" · {incoming['reason']}" if incoming["reason"] else ""))
+    else:
+        message = f"Simulated liquidity matched resting {symbol} orders."
+    # A fill away from the valuation mark can itself trigger the loss latch.
+    _enforce(s, now)
+    s["depth"] = {**s.get("depth", {}), symbol:book.external()}
+    return dict(action="exchange", order_id=incoming["id"] if incoming else None,
+                message=message, trades=trades)
 
 
 def _execute(s, cmd, now):
     action = cmd.get("action")
     roll_day(s, now)
+    if action == "exchange":
+        return _exchange(s, cmd, now)
     if action == "order":
-        o = _place(s, cmd, now)
+        o = _reserve(s, cmd, now)
+        _match(s, o["symbol"], now)
         return dict(action=action, order_id=o["id"], message=(
             f"Order #{o['id']} · " + (o["reason"] or o["status"].lower())))
     if action == "cancel":

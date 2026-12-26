@@ -36,8 +36,8 @@ def due(day, holidays):
 def replay(row, events, postings, execute):
     """Recover individual partial fills from the authenticated account scope.
 
-    Each accepted command can fill many orders at one price per order. A sale
-    may have two cash/inventory postings, so a posting is not itself a fill.
+    A depth order can hit several makers at different prices. A sale may have
+    two cash/inventory postings, so a posting is not itself a fill.
     """
     if not events or events[0]["revision"] != 0:
         raise ValueError("Missing paper account opening event.")
@@ -67,6 +67,18 @@ def replay(row, events, postings, execute):
                 realized[item["order_id"]] += item["amount"]
             elif item["debit"] == oms_core.PNL:
                 realized[item["order_id"]] -= item["amount"]
+        if result["action"] == "exchange":
+            trade_date = datetime.fromisoformat(ev["at"]).astimezone(oms_core.IST).date()
+            for leg, trade in enumerate(result["trades"], 1):
+                key = trade["order_id"]
+                if not key:
+                    continue  # A print between two synthetic participants.
+                order = state["orders"][key-1]
+                fills.append(dict(id=f"{rev}-{key}-{leg}", order_id=key, revision=rev,
+                                  trade_date=trade_date.isoformat(), symbol=order["symbol"],
+                                  side=order["side"], qty=trade["qty"], price=trade["price"],
+                                  amount=trade["price"] * trade["qty"], realized=trade["realized"]))
+            continue
         for i, order in enumerate(state["orders"]):
             qty = order["filled"] - (old[i]["filled"] if i < len(old) else 0)
             if not qty:

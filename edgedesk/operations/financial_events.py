@@ -26,7 +26,7 @@ def _proposal(key):
 
 def paper(db, source, revision, key, at, command, receipt, accepted, postings, **context):
     action = command["action"] if revision else "genesis"
-    if action not in {"genesis", "order", "cancel", "tick", "limits", "halt"}:
+    if action not in {"genesis", "order", "cancel", "tick", "limits", "halt", "exchange"}:
         # A rejected unknown action is still a recorded decision, never a metric label.
         action = "other"
     cash = {oms_core.FREE, oms_core.HELD}

@@ -60,6 +60,22 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(r.status_code, 201)
         return r.json()["user"]
 
+    def test_depth_is_scoped_to_book_roles_and_traders(self):
+        path = API + "paper/depth?symbol=INFY"
+        socket = "ws://127.0.0.1:8787/ws/v1/depth?symbol=INFY"
+        self.assertEqual(self.client.get(path).status_code, 401)
+        with self.assertRaises(WebSocketDisconnect):
+            with self.client.websocket_connect(socket, headers={"origin":URL}):
+                pass
+        self.login()
+        self.add("auditor")
+        self.post("auth/logout", {})
+        self.login("staff")
+        self.assertEqual(self.client.get(path).status_code, 200)
+        with self.client.websocket_connect(socket, headers={"origin":URL}) as ws:
+            self.assertEqual(ws.receive_json()["symbol"], "INFY")
+        self.assertEqual(self.post("paper/exchange", {}).status_code, 403)
+
     def test_public_shell_and_protected_surfaces(self):
         doc = self.client.get("/").text
         self.assertIn('data-team="true"', doc)

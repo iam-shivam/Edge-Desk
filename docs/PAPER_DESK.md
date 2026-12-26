@@ -2,6 +2,10 @@
 
 **Paper only.** This account has fictional capital, long-only holdings, a separate order book and a double-entry ledger. No endpoint sends an order to a broker. The earlier **Paper trades** tab still shows the scanner's separate, rule-based forward tests.
 
+## Simulated exchange
+
+[Market depth](MARKET_DEPTH.md) uses the same demo account, order IDs, risk limits and cash reservations as the original paper ticket. Select **Market depth** for price-time matching, ten displayed levels per side, partial fills and time-in-force policies. The original ticket continues to use the single-quote rules described below.
+
 ## Financial event delivery
 
 [Event monitoring and recovery](OPERATIONS.md) run in both Paper Desk and Team Desk. A local background worker indexes committed events. You can inspect pending deliveries, trace related changes, review system health and run a crash simulation in a temporary database. Back up existing books before the first startup.

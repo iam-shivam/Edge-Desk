@@ -45,6 +45,7 @@ from edgedesk.risk import risk_engine
 from edgedesk.risk.risk_store import RiskStore, RiskWorker
 from edgedesk.settlement import statement_check
 from edgedesk.streaming.live_stream import LiveStream
+from edgedesk.trading.exchange import Exchange, delta
 from edgedesk.trading.paper_seed import paise
 from edgedesk.trading.paper_store import Conflict, PaperStore, database_engine, fresh
 from edgedesk.web.assets import asset_path
@@ -74,6 +75,13 @@ class Order(Command):
 
 class Cancel(Command):
     order_id: Annotated[int, Field(gt=0, le=2_147_483_647)]
+
+
+class ExchangeOrder(Order):
+    kind: Literal["MARKET", "LIMIT"]
+    tif: Literal["GTC", "IOC", "FOK"]
+    replace_id: Annotated[int, Field(gt=0, le=2_147_483_647)] | None = None
+    expected_filled: Annotated[int, Field(ge=0, le=1_000_000)] | None = None
 
 
 class Tick(Command):
@@ -205,6 +213,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             bus = EventBus("edgedesk:team:" + (_slot or workspace) + ":" + source)
     stop = threading.Event()
     stream = LiveStream(store, bus=bus)
+    exchange = Exchange(store)
     if _hub is not None:
         stream.direct = False  # Only the home instance connects to a broker.
         stream.shared_quotes = True
@@ -274,6 +283,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             elif run_close_worker:
                 supervisor.start()
             stream.start(enable_feeds=run_dashboard)
+            await run_in_threadpool(exchange.start)
             if run_dashboard and _hub is None:
                 args = terminal.parse(["--source", source])
                 if team:
@@ -291,6 +301,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             yield
         finally:
             stop.set()
+            await run_in_threadpool(exchange.close)
             await run_in_threadpool(trade_worker.stop)
             if _hub is None:
                 await supervisor.stop()
@@ -309,7 +320,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 await run_in_threadpool(dispatcher.stop)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.11", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.12", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.team = team
     app.state.daily_close = daily
@@ -338,6 +349,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         app.include_router(identity_api.router(identity, token))
         app.include_router(approval_api.router(approvals, store, settlement, identity))
     app.state.stream = stream
+    app.state.exchange = exchange
     app.state.risks = risks
     app.state.risk_worker = risk_worker
     app.include_router(risk_api.router(store, risks, risk_worker, token))
@@ -535,28 +547,84 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     def stream_snapshot():
         return stream.frame()
 
-    @app.websocket("/ws/v1/stream")
-    async def stream_socket(ws: WebSocket):
+    async def socket_authorized(ws):
         host = ws.headers.get("host","").lower()
-        cursor = ws.query_params.get("cursor","0")
-        session = ws.query_params.get("session")
         if (not local_host(host) or ws.headers.get("origin") != "http://" + host
                 or ws.headers.get("sec-fetch-site") not in (None, "same-origin", "none")
-                or not re.fullmatch("[0-9]{1,16}", cursor)
+                or not app.state.accepting or "authorization" in ws.headers):
+            return False
+        if not team:
+            return True
+        try:
+            principal = await run_in_threadpool(identity.authenticate, identity_api.access_cookie(ws))
+            return principal is not None and principal["role"] in access.BOOK
+        except SQLAlchemyError:
+            return False
+
+    @app.get(API + "/depth")
+    def market_depth(symbol: str):
+        if store.scanner:
+            raise HTTPException(403, "Start Paper Desk with the demo source to use simulated depth.")
+        if symbol not in SYMS:
+            raise HTTPException(422, "Choose a watchlist symbol.")
+        return dict(frame=exchange.snapshot(symbol), symbols=list(SYMS), csrf=token)
+
+    @app.post(API + "/exchange")
+    def place_exchange_order(body: ExchangeOrder, key: Key):
+        if store.scanner:
+            raise HTTPException(403, "Simulated exchange orders require the demo source.")
+        if body.symbol not in SYMS or (body.replace_id is None) != (body.expected_filled is None):
+            raise HTTPException(422, "Choose a watchlist symbol and check replacement details.")
+        try:
+            result = exchange.submit(key, body.model_dump(exclude_none=True))
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if not result["accepted"]:
+            raise HTTPException(409, result["receipt"]["message"])
+        return result
+
+    @app.websocket("/ws/v1/depth")
+    async def market_depth_socket(ws: WebSocket):
+        symbol = ws.query_params.get("symbol")
+        if store.scanner or symbol not in SYMS or not await socket_authorized(ws):
+            return await ws.close(code=1008)
+        await ws.accept()
+        await run_in_threadpool(exchange.watch, symbol, 1)
+        try:
+            await run_in_threadpool(exchange.snapshot, symbol)
+            previous = None
+            heartbeat = 0
+            while not exchange.stop.is_set():
+                frame = exchange.frames[symbol]
+                now = asyncio.get_running_loop().time()
+                if frame is not previous or now >= heartbeat:
+                    if not await socket_authorized(ws):
+                        return await ws.close(code=1008)
+                    # A stalled worker must not masquerade as fresh depth.
+                    if frame is previous:
+                        return await ws.close(code=1013)
+                    await asyncio.wait_for(ws.send_json(delta(previous, frame)), timeout=5)
+                    previous, heartbeat = frame, now + 6
+                try:
+                    incoming = await asyncio.wait_for(ws.receive(), timeout=.15)
+                except asyncio.TimeoutError:
+                    continue
+                if incoming["type"] == "websocket.disconnect":
+                    return
+                return await ws.close(code=1008)
+        except (WebSocketDisconnect, OSError, asyncio.TimeoutError):
+            return
+        finally:
+            await run_in_threadpool(exchange.watch, symbol, -1)
+
+    @app.websocket("/ws/v1/stream")
+    async def stream_socket(ws: WebSocket):
+        cursor = ws.query_params.get("cursor","0")
+        session = ws.query_params.get("session")
+        if (not re.fullmatch("[0-9]{1,16}", cursor)
                 or session is not None and not re.fullmatch("[0-9a-f]{32}", session)):
             return await ws.close(code=1008)
-        async def authorized():
-            if not app.state.accepting or "authorization" in ws.headers:
-                return False
-            if not team:
-                return True
-            try:
-                principal = await run_in_threadpool(identity.authenticate, identity_api.access_cookie(ws))
-                return principal is not None and principal["role"] in access.BOOK
-            except SQLAlchemyError:
-                return False
-
-        if not await authorized():
+        if not await socket_authorized(ws):
             return await ws.close(code=1008)
         await ws.accept()
         last = int(cursor)
@@ -569,7 +637,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                     return await ws.close(code=1008)
                 t = asyncio.get_running_loop().time()
                 if t >= heartbeat or stream.bus.status()["cursor"] != last:
-                    if not await authorized():
+                    if not await socket_authorized(ws):
                         return await ws.close(code=1008)
                     frame = stream.frame(last, session)
                     await asyncio.wait_for(ws.send_json(frame), timeout=5)

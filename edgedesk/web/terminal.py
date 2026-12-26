@@ -165,7 +165,8 @@ def page(snapshot=False):
         from edgedesk.streaming import market_pipe
         from edgedesk.backtesting import market_replay, study_audit
         from edgedesk.settlement import posttrade
-        put(paperExample=paper_seed.example(),streamExample=market_pipe.example(),
+        put(paperExample=paper_seed.example(),depthExample=paper_seed.depth_example(),
+            streamExample=market_pipe.example(),
             replayExample=market_replay.example(),
             studyExample=study_audit.example(), settlementExample=posttrade.example(),
             derivativeExamples=derivatives.examples(),riskExamples=risk_examples.examples())
