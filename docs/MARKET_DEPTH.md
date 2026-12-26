@@ -43,7 +43,7 @@ Each workspace runs one matching lane per application instance. Use the existing
 
 The server records its external queue with account commands and reconstructs resting customer orders from the locked account. SQL commits the account snapshot, journal, receipt and [outbox](OPERATIONS.md) together. A retry with the original key and request returns the original decision even after prices move. A reused key with different instructions returns a conflict. Each execution receives a distinct settlement reference using revision, order and leg. The original single-quote reference format is unchanged.
 
-Synthetic-only ticks and the short tape are held in memory. The last queue committed alongside an exchange decision is the restart checkpoint. Account history is durable. A restart begins a new stream session and does not preserve intervening display-only ticks or the tape. No new schema migration is required.
+[Exchange recovery](EXCHANGE_RECOVERY.md) now persists synthetic-only changes, queue priorities and the recent tape separately from the paper ledger. A restart restores the latest valid checkpoint and remaining events, then begins a fresh WebSocket session. The durable cursor identifies the replay position. See [Execution quality](EXECUTION_QUALITY.md) for fill analytics. Back up existing paper accounts before the automatic 0017 migration.
 
 ## API
 

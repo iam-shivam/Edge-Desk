@@ -46,6 +46,8 @@ from edgedesk.risk.risk_store import RiskStore, RiskWorker
 from edgedesk.settlement import statement_check
 from edgedesk.streaming.live_stream import LiveStream
 from edgedesk.trading.exchange import Exchange, delta
+from edgedesk.trading import exchange_api
+from edgedesk.trading.exchange_journal import HistoryError
 from edgedesk.trading.paper_seed import paise
 from edgedesk.trading.paper_store import Conflict, PaperStore, database_engine, fresh
 from edgedesk.web.assets import asset_path
@@ -320,7 +322,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 await run_in_threadpool(dispatcher.stop)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.12", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.13", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.team = team
     app.state.daily_close = daily
@@ -350,6 +352,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         app.include_router(approval_api.router(approvals, store, settlement, identity))
     app.state.stream = stream
     app.state.exchange = exchange
+    app.include_router(exchange_api.router(exchange, trades, token))
     app.state.risks = risks
     app.state.risk_worker = risk_worker
     app.include_router(risk_api.router(store, risks, risk_worker, token))
@@ -503,6 +506,10 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     async def db_error(request, exc):
         return JSONResponse({"detail":"Paper storage unavailable. Retry with the same key."}, status_code=503)
 
+    @app.exception_handler(HistoryError)
+    async def history_error(request, exc):
+        return JSONResponse({"detail":str(exc)}, status_code=409)
+
     @app.get("/api/v1/health")
     def health():
         with store.engine.connect() as db:
@@ -595,6 +602,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             previous = None
             heartbeat = 0
             while not exchange.stop.is_set():
+                if symbol in exchange.blocked:
+                    return await ws.close(code=1011)
                 frame = exchange.frames[symbol]
                 now = asyncio.get_running_loop().time()
                 if frame is not previous or now >= heartbeat:
@@ -612,6 +621,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 if incoming["type"] == "websocket.disconnect":
                     return
                 return await ws.close(code=1008)
+        except HistoryError:
+            return await ws.close(code=1011)
         except (WebSocketDisconnect, OSError, asyncio.TimeoutError):
             return
         finally:

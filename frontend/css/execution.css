@@ -1,0 +1,70 @@
+.xr{font-variant-numeric:tabular-nums;font-size:14px}
+.xr,.xr *{box-sizing:border-box}
+.xr .row,.xr .actions{gap:9px}
+.xr button,.xr select,.xr input{font-size:13px}
+.xr button:disabled{opacity:.45;cursor:default}
+.xr h2{font-size:16px;letter-spacing:-.1px}
+.xr h3{font-weight:550;font-size:14px;margin:16px 0 7px}
+.xr p,.xr .s{font-size:13px;line-height:1.65;margin:10px 0}
+.xr-top{margin:0 0 14px}
+.xr-top select{font-weight:600}
+.xr-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--panel);border:1px solid var(--border);border-radius:12px;margin:0 0 14px;padding:17px 0}
+.xr-stats>div{padding:0 20px;border-right:1px solid var(--border);overflow-wrap:anywhere}
+.xr-stats>div:last-child{border:0}
+.xr-stats small,.xr-stats strong{display:block}
+.xr-stats strong{font-size:22px;font-weight:600;line-height:1.7;letter-spacing:-.45px}
+.xr-stats small:last-child{font-size:11.5px}
+.xr-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(325px,1fr);gap:14px}
+.xr section{min-width:0;padding:18px;margin:0 0 14px}
+#xr-range{display:block;width:100%;max-width:none;accent-color:var(--a);padding:0;cursor:pointer;margin:13px 0 8px}
+#xr-go{width:100px;padding:7px}
+.xr-controls label{font-size:12px;color:var(--mute)}
+.xr button.xr-accent{min-width:90px;color:#071b22;background:var(--a);border-color:var(--a);font-weight:650}
+.xr button.xr-accent:hover{filter:brightness(1.08)}
+.xr-level{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 0;font-size:13px}
+.xr-level>*{padding:7px 15px;text-align:right;white-space:nowrap;font-weight:500}
+.xr-level>:nth-child(4n+2){border-right:1px solid #2b3d52}
+.xr-level>:nth-child(4n+3),.xr-level>:nth-child(4n){text-align:left}
+.xr-level .xr-vol{background:linear-gradient(to left,#163d3b var(--width),transparent var(--width))}
+.xr-level .xr-vol:nth-child(4n){background:linear-gradient(to right,#412634 var(--width),transparent var(--width))}
+#xr-timeline{margin-top:12px;max-height:387px;overflow:auto}
+#xr-timeline button{display:grid;align-items:center;grid-template-columns:1fr 1.3fr 1fr;width:100%;padding:9px;text-align:left;font-size:12px;background:transparent;border:1px solid transparent;border-bottom-color:var(--border);border-radius:5px}
+#xr-timeline button small{text-align:right}
+#xr-timeline button span:nth-child(2){font-weight:600;letter-spacing:.5px}
+#xr-timeline button.active,#xr-timeline button:hover,.xr .xr-ticket[aria-pressed=true],.xr .xr-ticket:hover:is(button){background:#123334;border-color:#28625b;color:var(--a)}
+.xr-snaps{display:flex;gap:6px;flex-wrap:wrap}
+.xr-snaps button{padding:6px 10px;font-size:12px}
+#xr-result{font-size:13px;margin-top:13px;color:var(--mute)}
+#xr-error:not(:empty){padding:12px 0;color:var(--amber)}
+.xr-line{padding:8px 0;border-bottom:1px solid var(--border)}
+.xr-line strong{font-size:14px;font-weight:500}
+.xr-quality{grid-template-columns:minmax(0,1.12fr) minmax(350px,1fr)}
+#xr-tickets{max-height:437px;overflow:auto}
+.xr-ticket{display:grid;grid-template-columns:1.4fr 1fr 1fr;align-items:center;gap:6px;width:100%;background:transparent;padding:12px 10px;border:1px solid transparent;border-bottom-color:var(--border);border-radius:5px;text-align:right}
+.xr-ticket>*:first-child{text-align:left}
+.xr-ticket small{display:block;font-size:11px}
+.xr-label{padding:10px 10px 6px}
+.xr-axis{position:relative;display:block;width:100%;margin:6px 0;height:5px;border-radius:3px;background:#1f3445}
+.xr-axis:before{position:absolute;left:50%;top:-2px;content:'';height:9px;border-left:1px solid #96b7ca}
+.xr-axis span{position:absolute;height:100%;background:currentColor}
+.xr details{border:1px solid var(--border);padding:14px;border-radius:9px}
+.xr summary{cursor:pointer}
+.xr .scroll{max-height:320px}
+@media(max-width:890px){
+ .xr-layout{grid-template-columns:minmax(0,1fr);gap:0}
+ .xr-stats{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:15px}
+ .xr-stats>div:nth-child(2){border:0}
+}
+@media(max-width:550px){
+ .xr-stats>div{padding:0 12px}
+ .xr-stats strong{font-size:18px}
+ .xr section{padding:12px}
+ .xr .actions{gap:5px}
+ .xr button,.xr select{font-size:12px;padding:7px 8px}
+ .xr button.xr-accent{min-width:65px}
+ .xr-level{font-size:12px;grid-template-columns:.8fr 1.3fr 1.3fr .8fr}
+ .xr-level>*{padding:7px 4px}
+ .xr-ticket{font-size:12px;grid-template-columns:1.4fr 1fr 1fr}
+ .xr-top .actions{flex-wrap:wrap}
+ .xr-top button{padding:7px}
+}

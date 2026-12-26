@@ -21,6 +21,8 @@ if errorlevel 1 goto error
 copy /y requirements.txt ".venv\paper-requirements.txt" >nul
 :launch
 echo Simulated market depth: http://127.0.0.1:8787/#depth
+echo Exchange recovery: http://127.0.0.1:8787/#exchange-recovery
+echo Execution quality: http://127.0.0.1:8787/#execution-quality
 echo Daily close: http://127.0.0.1:8787/#daily-close
 echo Event monitor: http://127.0.0.1:8787/#events
 echo Recovery centre: http://127.0.0.1:8787/#recovery

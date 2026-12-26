@@ -64,6 +64,7 @@ class AccessTests(unittest.TestCase):
         path = API + "paper/depth?symbol=INFY"
         socket = "ws://127.0.0.1:8787/ws/v1/depth?symbol=INFY"
         self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.client.get(API+"paper/recovery?symbol=INFY").status_code, 401)
         with self.assertRaises(WebSocketDisconnect):
             with self.client.websocket_connect(socket, headers={"origin":URL}):
                 pass
@@ -75,6 +76,9 @@ class AccessTests(unittest.TestCase):
         with self.client.websocket_connect(socket, headers={"origin":URL}) as ws:
             self.assertEqual(ws.receive_json()["symbol"], "INFY")
         self.assertEqual(self.post("paper/exchange", {}).status_code, 403)
+        self.assertEqual(self.client.get(API+"paper/recovery?symbol=INFY").status_code, 200)
+        self.assertEqual(self.client.get(API+"paper/execution-quality?symbol=INFY").status_code, 200)
+        self.assertEqual(self.post("paper/recovery/drill", {}).status_code, 403)
 
     def test_public_shell_and_protected_surfaces(self):
         doc = self.client.get("/").text

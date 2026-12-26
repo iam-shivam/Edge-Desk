@@ -6,6 +6,8 @@
 
 [Market depth](MARKET_DEPTH.md) uses the same demo account, order IDs, risk limits and cash reservations as the original paper ticket. Select **Market depth** for price-time matching, ten displayed levels per side, partial fills and time-in-force policies. The original ticket continues to use the single-quote rules described below.
 
+Use [Exchange recovery](EXCHANGE_RECOVERY.md) for historical queues and crash testing, and [Execution quality](EXECUTION_QUALITY.md) for a per-order cost breakdown and CSV export. Back up existing databases before the automatic migration to 0017.
+
 ## Financial event delivery
 
 [Event monitoring and recovery](OPERATIONS.md) run in both Paper Desk and Team Desk. A local background worker indexes committed events. You can inspect pending deliveries, trace related changes, review system health and run a crash simulation in a temporary database. Back up existing books before the first startup.

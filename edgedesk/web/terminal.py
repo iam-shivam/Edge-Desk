@@ -161,11 +161,12 @@ def payload(team=False):
 def page(snapshot=False):
     doc=(TEMPLATES/'index.html').read_text(encoding='utf8')
     if snapshot:
-        from edgedesk.trading import paper_seed
+        from edgedesk.trading import paper_seed, exchange_example
         from edgedesk.streaming import market_pipe
         from edgedesk.backtesting import market_replay, study_audit
         from edgedesk.settlement import posttrade
         put(paperExample=paper_seed.example(),depthExample=paper_seed.depth_example(),
+            exchangeExample=exchange_example.example(),
             streamExample=market_pipe.example(),
             replayExample=market_replay.example(),
             studyExample=study_audit.example(), settlementExample=posttrade.example(),

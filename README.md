@@ -6,6 +6,10 @@ A personal Python dashboard for comparing Indian equities, monitoring index opti
 
 Open **PaperDesk.cmd** and choose [Market depth](http://127.0.0.1:8787/#depth). Place a paper limit order, watch its queue on the two-sided ladder and inspect each fill in the ledger and settlement report. The simulator shares the existing demo account and uses fictional liquidity. The WebSocket stream, matching engine and SQLite storage run locally without Docker or a broker login. See the [walkthrough, API and matching rules](docs/MARKET_DEPTH.md).
 
+## Exchange recovery and execution quality
+
+After updating, back up existing paper accounts before startup. Migration 0017 adds a journal for each symbol. Use [Exchange recovery](docs/EXCHANGE_RECOVERY.md) to inspect a historical queue, verify fills against settlement and simulate a lost acknowledgement in a temporary SQLite account. [Execution quality](docs/EXECUTION_QUALITY.md) shows fill VWAP, side-adjusted slippage, estimated fees, missed-share cost and implementation shortfall. Both views are available from Market depth and in the read-only sample.
+
 ## Project structure
 
 Run commands from the repository root. Start **TeamDesk.cmd** for the signed-in paper dashboard, **PaperDesk.cmd** for personal paper trading, or **Start.cmd** for research. For an offline preview open [Sample.html](Sample.html). The default paper setup uses SQLite. Docker is optional.

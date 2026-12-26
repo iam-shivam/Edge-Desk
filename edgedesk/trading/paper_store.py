@@ -12,6 +12,7 @@ from sqlalchemy import MetaData, Table, URL, create_engine, select, text
 from edgedesk.operations import financial_events
 from edgedesk.trading import oms_core
 from edgedesk.trading import paper_seed
+from edgedesk.trading.exchange_journal import ExchangeJournal
 from edgedesk.paths import ROOT
 from edgedesk.market.research import now, IST
 
@@ -106,6 +107,7 @@ class PaperStore:
                 db.execute(text("SELECT pg_advisory_xact_lock(76819073)"))
             config.attributes["connection"] = db
             migrations.upgrade(config, "head")
+            self.depth = ExchangeJournal(self.source)
             metadata = MetaData()
             self.accounts, self.events, self.postings = [
                 Table("edge_paper_" + name, metadata, autoload_with=db)
@@ -188,6 +190,8 @@ class PaperStore:
         latest = dict(updated=at, revision=revision, snapshot=state)
         if not preview:
             self._record(db, revision, key, at, cmd, receipt, accepted, state["journal"][offset:])
+            if not self.scanner:
+                self.depth.record_account(db, row["snapshot"], state, revision, at, cmd, receipt, accepted)
             db.execute(self.accounts.update().where(self.accounts.c.account == self.source).values(**latest))
         return dict(self._result(latest, at), receipt=receipt, accepted=accepted, replayed=False)
 

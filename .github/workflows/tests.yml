@@ -81,6 +81,7 @@ jobs:
         run: >-
           python -B -m unittest -v
           tests.python.test_oms_core tests.python.test_matching tests.python.test_paper_api
+          tests.python.test_exchange_recovery tests.python.test_execution_quality
           tests.python.test_stream_bus tests.python.test_statement_check
           tests.python.test_live_stream tests.python.test_derivatives_api
           tests.python.test_risk_api tests.python.test_risk_store tests.python.test_risk_engine
@@ -94,6 +95,8 @@ jobs:
           tests.python.test_daily_close tests.python.test_cases tests.python.test_close_integration
           tests.python.test_trade_store tests.python.test_trade_api
           tests.python.test_servicing_api tests.python.test_servicing_store tests.python.test_nav_store
+      - name: Recover the exchange after a committed trade loses its acknowledgement
+        run: python -B -m edgedesk.diagnostics.check_exchange
       - name: Recover a delivery interrupted after indexing and before acknowledgement
         run: python -B check_operations.py --requests 0
       - name: Recover a deliberately interrupted portfolio worker
@@ -108,6 +111,7 @@ jobs:
         run: >-
           python -B -m unittest -v
           tests.python.test_paper_api tests.python.test_risk_store.RiskStoreTests
+          tests.python.test_exchange_recovery.ExchangeRecoveryTests
           tests.python.test_replay_store tests.python.test_experiment_jobs.ExperimentStoreTests
           tests.python.test_posttrade_api.PostTradeStoreTests tests.python.test_identity.IdentityStoreTests
           tests.python.test_approvals.ApprovalStoreTests tests.python.test_outbox.OutboxStoreTests
