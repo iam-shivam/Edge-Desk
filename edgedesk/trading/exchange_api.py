@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 
 from edgedesk.diagnostics import check_exchange
 from edgedesk.market.research import SYMS
-from edgedesk.trading import execution_quality
+from edgedesk.trading import execution_quality, routing
 from edgedesk.trading.exchange_journal import HistoryError, INTERVAL, check_event
 from edgedesk.trading.paper_store import transaction
 
@@ -38,9 +38,15 @@ def _review(db, journal, symbol, paper):
     base = db.execute(select(events.c.revision, events.c.kind).where(
         where, events.c.seq == 1)).first()
     expected, observed = {}, {}
-    if base:
+    if base or symbol.startswith("@"):
+        # Legacy depths can have fills from before journaling was introduced.
+        # Routed venues have always required a print for every child fill.
+        first = 0 if symbol.startswith("@") else base.revision + (base.kind == "FLOW")
+        orders = {o["id"]:o for o in paper["view"]["orders"]}
         for f in paper["fills"]:
-            if (f["symbol"] == symbol and f["revision"] >= base.revision + (base.kind == "FLOW")
+            venue = orders[f["order_id"]].get("venue_id")
+            lane = routing.stream(f["symbol"], venue) if venue else f["symbol"]
+            if (lane == symbol and f["revision"] >= first
                     and f["id"].count("-") == 2):
                 expected[f["id"]] = (f["qty"], f["price"])
         for revision, body in db.execute(select(events.c.revision, events.c.body).where(
@@ -119,7 +125,8 @@ def router(venue, trades, token):
             events = db.execute(select(e.c.command, e.c.receipt, e.c.accepted, e.c.at)
                 .where(e.c.account == store.source).order_by(e.c.revision)).mappings().all()
             marks = {}
-            for event in db.execute(select(j).where(journal.scope(j, symbol),
+            lanes = [symbol]+[routing.stream(symbol, v) for v in routing.VENUES]
+            for event in db.execute(select(j).where(j.c.account == store.source, j.c.symbol.in_(lanes),
                     j.c.kind != "FLOW").order_by(j.c.seq)).mappings():
                 check_event(event)
                 body = event["body"]

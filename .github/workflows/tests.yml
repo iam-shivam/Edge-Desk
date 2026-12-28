@@ -83,6 +83,7 @@ jobs:
           tests.python.test_oms_core tests.python.test_matching tests.python.test_paper_api
           tests.python.test_exchange_recovery tests.python.test_execution_quality
           tests.python.test_algorithms
+          tests.python.test_routing tests.python.test_venue_policy
           tests.python.test_stream_bus tests.python.test_statement_check
           tests.python.test_live_stream tests.python.test_derivatives_api
           tests.python.test_risk_api tests.python.test_risk_store tests.python.test_risk_engine
@@ -116,6 +117,7 @@ jobs:
           tests.python.test_paper_api tests.python.test_risk_store.RiskStoreTests
           tests.python.test_exchange_recovery.ExchangeRecoveryTests
           tests.python.test_algorithms.AlgorithmTests
+          tests.python.test_routing.RoutingTests
           tests.python.test_replay_store tests.python.test_experiment_jobs.ExperimentStoreTests
           tests.python.test_posttrade_api.PostTradeStoreTests tests.python.test_identity.IdentityStoreTests
           tests.python.test_approvals.ApprovalStoreTests tests.python.test_outbox.OutboxStoreTests

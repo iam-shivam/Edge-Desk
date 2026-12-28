@@ -155,7 +155,7 @@ const algorithmDesk=(()=>{
   root().innerHTML=`<div class="row xr-top"><div class="actions">
     <select id="al-symbol" aria-label="Instrument" ${!live()?'disabled':''}>${doc.symbols.map(s=>ops.opt(s,s,s===symbol)).join('')}</select>
     <i>${live()?'PAPER ONLY':'OFFLINE SAMPLE'}</i><small id="al-budget"></small></div>
-    <div class="actions">${ops.nav(36,'Market depth')}${ops.nav(38,'Execution quality')}
+    <div class="actions">${ops.nav(36,'Market depth')}${ops.nav(38,'Execution quality')}${ops.nav(41,'Smart routing')}
      ${comparing()?ops.nav(39,'Algo execution'):ops.nav(40,'Compare strategies')}${live()?button('reload','Refresh'):''}</div></div>
    <div role="alert" id="al-error"></div>
    <div class="al-layout"><section><div class="row"><h2>${comparing()?'Scenario':'Parent order'}</h2><small>${cash(doc.anchor)}</small></div>
@@ -220,6 +220,7 @@ const algorithmDesk=(()=>{
   if(!b)return
   if(b.dataset.tab==='36')depthDesk.select(symbol)
   if(b.dataset.tab==='38')executionDesk.select(symbol)
+  if(b.dataset.tab==='41')routingDesk.select(symbol)
   const action=b.dataset.algo
   if(!action||b.disabled)return
   e.stopPropagation()

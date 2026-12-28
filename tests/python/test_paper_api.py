@@ -275,6 +275,7 @@ class PaperTests(unittest.TestCase):
             token=other.get(API).json()["csrf"]
             self.assertEqual(other.get(API+"/depth?symbol=INFY").status_code,403)
             self.assertEqual(other.get(API+"/algorithms?symbol=INFY").status_code,403)
+            self.assertEqual(other.get(API+"/routing?symbol=INFY").status_code,403)
             self.assertEqual(other.post(API+"/exchange", json=buy(tif="IOC"),
                                        headers={**self.headers,"X-Edge-CSRF":token}).status_code,403)
             response=other.post(API+"/tick",json=dict(symbol="INFY",price=100,volume=3),

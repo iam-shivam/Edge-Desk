@@ -1,5 +1,7 @@
 # Paper schedules and transaction costs
 
+For immediate orders split between simulated venues, see [Smart routing](SMART_ROUTING.md). The time-based schedules below use the single exchange.
+
 Start **PaperDesk.cmd** for a personal account, or **TeamDesk.cmd** for an isolated team workspace. Both use the existing simulated exchange with the demo source. For a read-only walkthrough open [the offline sample](../Sample.html#algorithms).
 
 With Python 3.11 or newer, the same personal service can run from the repository root.

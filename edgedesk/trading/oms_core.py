@@ -7,7 +7,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from edgedesk.trading.matching import OrderBook
-from edgedesk.trading import slicing
+from edgedesk.trading import routing, slicing
 
 IST = timezone(timedelta(hours=5, minutes=30))
 DEFAULT_LIMITS = dict(max_order=2_500_000, max_symbol=5_000_000,
@@ -110,6 +110,10 @@ def _cancel(s, o, now, reason):
     o.update(status="CANCELLED", reason=reason, updated=now, reserved=0)
     if o.get("venue") == "algo":
         o.update(mark=s["quotes"][o["symbol"]]["price"], paused=False, due=None)
+    elif o.get("venue") == "route":
+        o.update(mark=s["quotes"][o["symbol"]]["price"])
+        o["legs"] = [dict(r, state="CANCELLED") if r["state"] == "PENDING" else r
+                     for r in o["legs"]]
 
 
 def _enforce(s, now):
@@ -181,7 +185,7 @@ def _match(s, symbol, now):
     quote = s["quotes"][symbol]
     price = quote["price"]
     for o in s["orders"]:
-        if o["symbol"] != symbol or o["status"] not in PENDING or o.get("venue") in ("depth", "algo"):
+        if o["symbol"] != symbol or o["status"] not in PENDING or o.get("venue") in ("depth","algo","route"):
             continue
         buy = o["side"] == "BUY"
         if o["kind"] == "LIMIT" and (price > o["price"] if buy else price < o["price"]):
@@ -242,10 +246,10 @@ def resting(state, symbol):
             and o["symbol"] == symbol and o["status"] in PENDING]
 
 
-def _parent(s, cmd):
+def _parent(s, cmd, venue="algo", closed=False):
     key = _positive(cmd.get("parent_id"), "parent ID")
     parent = s["orders"][key-1] if key <= len(s["orders"]) else None
-    if not parent or parent.get("venue") != "algo" or parent["status"] not in PENDING:
+    if not parent or parent.get("venue") != venue or (not closed and parent["status"] not in PENDING):
         raise ValueError("Choose an active parent order.")
     return parent
 
@@ -280,6 +284,45 @@ def _schedule(s, cmd, now):
     return dict(action="algo", order_id=p["id"], message=f"Parent #{p['id']} · {op}")
 
 
+def _route(s, cmd, now):
+    op = cmd["op"]
+    if op == "mode":
+        symbol = _symbol(cmd)
+        key = routing.stream(symbol, cmd["venue_id"])
+        if symbol not in s["quotes"] or cmd["mode"] not in routing.MODES:
+            raise ValueError("Invalid paper venue setting.")
+        s["venue_modes"] = {**s.get("venue_modes", {}), key:cmd["mode"]}
+        return dict(action="route", message=f"{symbol} venue {cmd['venue_id']} · {cmd['mode']}")
+    if op == "start":
+        if not cmd["decision"]["routed"] or cmd["kind"] != "LIMIT":
+            raise ValueError("No live liquidity inside the limit. Review the three venues.")
+        if sum(routing.needs_work(o) for o in s["orders"]) >= 12:
+            raise ValueError("Too many pending routes.")
+        p = _reserve(s, cmd, now)
+        p.update(venue="route", policy=cmd["policy"], mid2=cmd["decision"]["mid2"],
+                 decisions=[], legs=[], timeline=[], index=0, mark=None)
+        routing.allocate(p, cmd["decision"], now)
+    else:
+        p = _parent(s, cmd, "route", closed=op=="confirm")
+        if op == "retry" and len(p["decisions"]) == 1:
+            routing.allocate(p, cmd["decision"], now)
+        elif op == "finish":
+            _cancel(s, p, now, "No further eligible liquidity")
+        elif op in ("skip","confirm"):
+            leg = routing.leg_for(p, cmd["slot"])
+            if op == "skip" and leg["state"] == "PENDING":
+                routing.change(p, leg["slot"], state="SKIPPED", reason=cmd["reason"])
+            elif (op == "confirm" and leg["state"] == "UNCONFIRMED"
+                  and cmd["execution_id"] == leg["execution_id"]):
+                routing.change(p, leg["slot"], state="RECOVERED", confirmed=now)
+            else:
+                raise ValueError("The routing acknowledgement changed.")
+            p.update(updated=now)
+        else:
+            raise ValueError("Unknown route update.")
+    return dict(action="route", order_id=p["id"], message=f"Route #{p['id']} · {op}")
+
+
 def _child(s, p, cmd, now):
     if (cmd["symbol"] != p["symbol"] or cmd["side"] != p["side"]
             or cmd.get("price") != p["price"] or cmd["kind"] != "LIMIT" or cmd["tif"] != "IOC"
@@ -289,7 +332,10 @@ def _child(s, p, cmd, now):
              qty=cmd["qty"], price=p["price"], basis=p["price"], filled=0, value=0,
              status="OPEN", triggered=False, reserved=0, reason="", at=now, updated=now,
              parent_id=p["id"], slot=cmd["slot"])
-    slicing.progress(p, cmd, now, o)
+    if p["venue"] == "route":
+        routing.prepare(p, cmd, o, now)
+    else:
+        slicing.progress(p, cmd, now, o)
     s["orders"].append(o)
     return o
 
@@ -302,14 +348,19 @@ def _exchange(s, cmd, now):
     if symbol not in s["quotes"] or cmd["market"]["anchor"] != s["quotes"][symbol]["price"]:
         raise ValueError("The reference mark changed. Refresh market depth.")
     incoming = None
-    parent = _parent(s, cmd) if "parent_id" in cmd else None
+    venue = cmd.get("venue_id")
+    lane = routing.stream(symbol, venue) if venue else symbol
+    parent = _parent(s, cmd, "route" if venue else "algo") if "parent_id" in cmd else None
+    if venue and (not parent or cmd.get("flow") or cmd.get("replace_id") or
+                  s.get("venue_modes", {}).get(lane) in ("STALE","OFFLINE")):
+        raise ValueError("Unavailable route leg.")
     if cmd.get("replace_id") is not None:
         key = _positive(cmd["replace_id"], "original order ID")
         prior = next((o for o in resting(s, symbol) if o["id"] == key), None)
         if not prior or prior["side"] != cmd["side"] or prior["filled"] != cmd["expected_filled"]:
             raise ValueError("Original order changed. Check its fills before replacing it.")
         _cancel(s, prior, now, "Replaced by a new exchange order")
-    book = OrderBook.restore(cmd["market"], resting(s, symbol))
+    book = OrderBook.restore(cmd["market"], resting(s, lane))
     if cmd.get("flow"):
         _, _, trades = book.submit(cmd["side"], cmd["qty"])
     else:
@@ -347,7 +398,11 @@ def _exchange(s, cmd, now):
     if incoming:
         if left and cmd["tif"] == "IOC":
             _cancel(s, incoming, now, "IOC remainder cancelled")
-        if parent:
+        if venue:
+            routing.posted(parent, incoming, now, s.get("venue_modes", {}).get(lane) == "ACK_LOSS")
+            if parent["status"] == "FILLED":
+                parent["mark"] = book.anchor
+        elif parent:
             if parent["status"] == "FILLED":
                 parent.update(mark=book.anchor, due=None)
             elif parent["index"] == parent["slots"]:
@@ -358,7 +413,7 @@ def _exchange(s, cmd, now):
         message = f"Simulated liquidity matched resting {symbol} orders."
     # A fill away from the valuation mark can itself trigger the loss latch.
     _enforce(s, now)
-    s["depth"] = {**s.get("depth", {}), symbol:book.external()}
+    s["depth"] = {**s.get("depth", {}), lane:book.external()}
     return dict(action="exchange", order_id=incoming["id"] if incoming else None,
                 message=message, trades=trades)
 
@@ -370,6 +425,8 @@ def _execute(s, cmd, now):
         return _exchange(s, cmd, now)
     if action == "algo":
         return _schedule(s, cmd, now)
+    if action == "route":
+        return _route(s, cmd, now)
     if action == "order":
         o = _reserve(s, cmd, now)
         _match(s, o["symbol"], now)
@@ -434,7 +491,7 @@ def _reconcile(s, bal):
         reserved += expected
         if pending and not buy:
             locked[order["symbol"]] += remaining
-        if order.get("venue") == "algo":
+        if order.get("venue") in ("algo","route"):
             parents[idx] = order
             continue  # A parent summarizes its children and holds only the remainder.
         if "parent_id" in order:
@@ -448,10 +505,19 @@ def _reconcile(s, bal):
         legs = children.get(key, [])
         if (p["filled"] != sum(o["filled"] for o in legs)
                 or p["value"] != sum(o["value"] for o in legs)
-                or p["index"] != len(p["timeline"]) or p["index"] > p["slots"]
+                or p["index"] != len(p["timeline"])
+                or p["index"] > (len(p["legs"]) if p["venue"] == "route" else p["slots"])
                 or [(o["id"],o["slot"]) for o in legs] !=
                 [(r["order_id"],r["slot"]) for r in p["timeline"] if r["order_id"]]):
             errors.append("Parent execution totals differ from its children.")
+        if p["venue"] == "route":
+            actual = {o["id"]:(o["venue_id"],o["execution_id"],o["filled"],o["value"]) for o in legs}
+            recorded = {l["order_id"]:(l["venue"],l["execution_id"],l["filled"],l["executed"])
+                        for l in p["legs"] if l["order_id"]}
+            pending = sum(l["qty"] for l in p["legs"] if l["state"] == "PENDING")
+            if (actual != recorded or len({o["execution_id"] for o in legs}) != len(legs)
+                    or pending+p["filled"] > p["qty"] or pending and p["status"] not in PENDING):
+                errors.append("Venue allocation and paper orders differ.")
     for sym in set(units) | set(s["positions"]):
         qty = s["positions"].get(sym, {}).get("qty", 0)
         if units[sym] != qty or locked[sym] > qty:

@@ -1,6 +1,6 @@
 """Offline walkthrough derived solely from the fictional paper seed."""
 from edgedesk.settlement import charges, posttrade
-from edgedesk.trading import oms_core, paper_seed, execution_quality, parent_costs, slicing
+from edgedesk.trading import oms_core, paper_seed, execution_quality, parent_costs, slicing, routing
 from edgedesk.trading.matching import OrderBook
 
 
@@ -39,7 +39,7 @@ def example():
                            tape=tape, prints=rows, orders=[], anchor=anchor))
     paper = posttrade.replay(dict(snapshot=state,revision=len(events)-1),events,postings,oms_core.apply)
     quality = execution_quality.report(paper, events, symbol, charges.presets()["delivery"], 0, {})
-    return dict(algorithms=algorithms(symbol, anchor),
+    return dict(algorithms=algorithms(symbol, anchor), routing=route_example(symbol, anchor),
                 quality=dict(quality, symbols=[symbol], as_of=frames[-1]["at"]),
                 history=dict(symbol=symbol, symbols=[symbol], head=len(frames), frames=frames,
                              snapshots=[], snapshot_count=0, timeline=frames[::-1], stats={}, startup=None))
@@ -59,3 +59,30 @@ def algorithms(symbol, anchor):
                      for r in p["timeline"]]
     return dict(symbol=symbol, symbols=[symbol], anchor=anchor, parents=[p], benchmark=comparison,
                 settings_version=0, shares=p["filled"], available=10_000_000-p["value"])
+
+
+def route_example(symbol, anchor):
+    """Use real paper matching for the frozen multi-venue walkthrough."""
+    at = "2025-02-14T10:00:00+05:30"
+    state = paper_seed.initialize(paper_seed.opening(), at)
+    markets = {v:routing.ladder(anchor,v).external() for v in routing.VENUES}
+    venues = [routing.quote(v,m,0,"OPEN",at,at) for v,m in markets.items()]
+    cmd = dict(symbol=symbol, side="BUY", qty=12, price=anchor+50, policy="COST", kind="LIMIT")
+    decision = routing.plan(cmd, venues)
+    oms_core.apply(state, dict(cmd, action="route", op="start", decision=decision), at)
+    history = {}
+    for leg in sorted(state["orders"][0]["legs"], key=lambda l:l["due"]):
+        v = leg["venue"]
+        market = markets[v]
+        child = dict(action="exchange", symbol=symbol, side="BUY", qty=leg["qty"], venue_id=v,
+                     parent_id=1, slot=leg["slot"], kind="LIMIT", tif="IOC", price=cmd["price"],
+                     market=market, arrival2=slicing.midpoint2(market))
+        receipt = oms_core.apply(state, child, leg["due"])
+        book = OrderBook.restore(state["depth"][routing.stream(symbol,v)], [])
+        history[v] = dict(seq=1, kind="ORDER", at=leg["due"], prints=receipt["trades"],
+                          order_id=receipt["order_id"], bids=book.depth("BUY"), asks=book.depth("SELL"))
+    view = oms_core.view(state)
+    return dict(symbols=[symbol], history=history, preview=dict(decision,accepted=True),
+                frame=dict(symbol=symbol, anchor=anchor, venues=venues, book=routing.consolidated(venues),
+                           routes=[view["orders"][-1]], revision=1+len(history), at=at, halted=False,
+                           available=view["summary"]["available"], shares=12, max_order=2_500_000))

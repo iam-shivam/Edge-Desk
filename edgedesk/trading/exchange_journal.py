@@ -11,7 +11,7 @@ from time import perf_counter
 
 from sqlalchemy import BigInteger, JSON, String, column, func, select, table
 
-from edgedesk.trading import oms_core
+from edgedesk.trading import oms_core, routing
 from edgedesk.trading.matching import OrderBook
 
 INTERVAL = 30
@@ -44,7 +44,10 @@ def book_for(state):
 
 
 def initial(account, symbol, step=0, sequence=0):
-    mark = account["quotes"][symbol]["price"]
+    mark = account["quotes"][routing.instrument(symbol)]["price"]
+    if symbol.startswith("@"):
+        book = routing.ladder(mark, symbol[1], step, sequence)
+        return dict(market=book.external(), orders=[], step=step, tape=[])
     old = account.get("depth", {}).get(symbol)
     orders = active(account, symbol)
     if old and old["anchor"] == mark and not sequence:
@@ -216,12 +219,14 @@ class ExchangeJournal:
     @staticmethod
     def check_account(current, account, symbol):
         if (current.state["orders"] != active(account, symbol)
-                or current.state["market"]["anchor"] != account["quotes"][symbol]["price"]):
+                or current.state["market"]["anchor"] != account["quotes"][routing.instrument(symbol)]["price"]):
             raise HistoryError("Recovered queue differs from the paper orders or mark.")
 
     def current(self, db, symbol, account):
         seq, fingerprint = self.head(db, symbol)
         if not seq:
+            if symbol.startswith("@") and symbol in account.get("depth", {}):
+                raise HistoryError("Missing venue history for recorded executions.")
             return Cursor(0, ORIGIN, initial(account, symbol))
         cached = self.cache.get(symbol)
         # Even if a SQL commit failed, an uncommitted cursor can never be used.
@@ -263,22 +268,33 @@ class ExchangeJournal:
     def record_account(self, db, before, after, revision, at, cmd, receipt, accepted):
         """Called inside the PaperStore commit, including legacy cancel and halt."""
         action = cmd["action"]
+        lane = cmd.get("symbol")
+        if cmd.get("venue_id") and action in ("route","exchange"):
+            lane = routing.stream(lane, cmd["venue_id"])
+        mode = action == "route" and cmd.get("op") == "mode" and accepted
         symbols = {o["symbol"] for o in before["orders"]
                    if o.get("venue") == "depth" and o["status"] in oms_core.PENDING}
-        if action == "exchange":
-            symbols.add(cmd["symbol"])
-        if accepted and action == "tick" and self.head(db, cmd["symbol"])[0]:
-            symbols.add(cmd["symbol"])
+        if action == "exchange" or mode:
+            symbols.add(lane)
+        if accepted and action == "tick":
+            keys = [lane]
+            if len(lane) <= 27:
+                keys.extend(routing.stream(lane, v) for v in routing.VENUES)
+            symbols.update(db.scalars(select(self.heads.c.symbol).where(
+                self.heads.c.account == self.source, self.heads.c.symbol.in_(keys))))
         for symbol in sorted(symbols):
-            is_trade = action == "exchange" and symbol == cmd["symbol"]
-            reset = accepted and action == "tick" and symbol == cmd["symbol"]
+            is_trade = action == "exchange" and symbol == lane
+            reset = accepted and action == "tick" and routing.instrument(symbol) == lane
+            changed_mode = mode and symbol == lane
             orders = active(after, symbol)
-            if not is_trade and not reset and orders == active(before, symbol):
+            if not is_trade and not reset and not changed_mode and orders == active(before, symbol):
                 continue
             current = self.current(db, symbol, before)
             market = current.state["market"]
             step = current.state["step"]
             kind, prints = action.upper(), []
+            if changed_mode:
+                kind = cmd["mode"]
             if is_trade:
                 if accepted:
                     kind = "MATCH" if cmd.get("flow") else "REPLACE" if cmd.get("replace_id") else "ORDER"
@@ -287,10 +303,12 @@ class ExchangeJournal:
                     step = cmd.get("step", step)
                 else:
                     kind = "REJECT"
-            if reset and market["anchor"] != after["quotes"][symbol]["price"]:
+            if reset and market["anchor"] != after["quotes"][lane]["price"]:
                 market = initial(after, symbol, step, market["sequence"])["market"]
             cancelled = [o["id"] for o in after["orders"] if o.get("venue") == "depth"
-                         and o["symbol"] == symbol and o["status"] == "CANCELLED"
+                         and o["symbol"] == routing.instrument(symbol)
+                         and o.get("venue_id") == (symbol[1] if symbol.startswith("@") else None)
+                         and o["status"] == "CANCELLED"
                          and (o["id"] > len(before["orders"])
                               or before["orders"][o["id"] - 1]["status"] in oms_core.PENDING)]
             self.append(db, symbol, current, kind=kind, revision=revision, at=at, market=market,

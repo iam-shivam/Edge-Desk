@@ -46,7 +46,7 @@ from edgedesk.risk.risk_store import RiskStore, RiskWorker
 from edgedesk.settlement import statement_check
 from edgedesk.streaming.live_stream import LiveStream
 from edgedesk.trading.exchange import Exchange, delta
-from edgedesk.trading import algorithm_api, exchange_api
+from edgedesk.trading import algorithm_api, exchange_api, routing_api
 from edgedesk.trading.exchange_journal import HistoryError
 from edgedesk.trading.paper_seed import paise
 from edgedesk.trading.paper_store import Conflict, PaperStore, database_engine, fresh
@@ -322,7 +322,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 await run_in_threadpool(dispatcher.stop)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.14", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.15", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.team = team
     app.state.daily_close = daily
@@ -354,6 +354,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     app.state.exchange = exchange
     app.include_router(exchange_api.router(exchange, trades, token))
     app.include_router(algorithm_api.router(exchange, trades, token))
+    app.include_router(routing_api.router(exchange.hub, trades, token))
     app.state.risks = risks
     app.state.risk_worker = risk_worker
     app.include_router(risk_api.router(store, risks, risk_worker, token))
@@ -591,21 +592,20 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             raise HTTPException(409, result["receipt"]["message"])
         return result
 
-    @app.websocket("/ws/v1/depth")
-    async def market_depth_socket(ws: WebSocket):
+    async def book_socket(ws, feed, incremental):
         symbol = ws.query_params.get("symbol")
-        if store.scanner or symbol not in SYMS or not await socket_authorized(ws):
+        if exchange.stop.is_set() or store.scanner or symbol not in SYMS or not await socket_authorized(ws):
             return await ws.close(code=1008)
         await ws.accept()
-        await run_in_threadpool(exchange.watch, symbol, 1)
+        await run_in_threadpool(feed.watch, symbol, 1)
         try:
-            await run_in_threadpool(exchange.snapshot, symbol)
+            await run_in_threadpool(feed.snapshot, symbol)
             previous = None
             heartbeat = 0
             while not exchange.stop.is_set():
-                if symbol in exchange.blocked:
+                if symbol in feed.blocked:
                     return await ws.close(code=1011)
-                frame = exchange.frames[symbol]
+                frame = feed.frames[symbol]
                 now = asyncio.get_running_loop().time()
                 if frame is not previous or now >= heartbeat:
                     if not await socket_authorized(ws):
@@ -613,7 +613,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                     # A stalled worker must not masquerade as fresh depth.
                     if frame is previous:
                         return await ws.close(code=1013)
-                    await asyncio.wait_for(ws.send_json(delta(previous, frame)), timeout=5)
+                    payload = delta(previous, frame) if incremental else frame
+                    await asyncio.wait_for(ws.send_json(payload), timeout=5)
                     previous, heartbeat = frame, now + 6
                 try:
                     incoming = await asyncio.wait_for(ws.receive(), timeout=.15)
@@ -627,7 +628,15 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         except (WebSocketDisconnect, OSError, asyncio.TimeoutError):
             return
         finally:
-            await run_in_threadpool(exchange.watch, symbol, -1)
+            await run_in_threadpool(feed.watch, symbol, -1)
+
+    @app.websocket("/ws/v1/depth")
+    async def market_depth_socket(ws: WebSocket):
+        await book_socket(ws, exchange, incremental=True)
+
+    @app.websocket("/ws/v1/routing")
+    async def venue_stream(ws: WebSocket):
+        await book_socket(ws, exchange.hub, incremental=False)
 
     @app.websocket("/ws/v1/stream")
     async def stream_socket(ws: WebSocket):

@@ -74,7 +74,7 @@ def fresh(stamp, when):
 
 def execute(state, cmd, at, scanner):
     """All deterministic checks are replayed at the original decision time."""
-    if scanner and cmd["action"] in ("exchange", "algo"):
+    if scanner and cmd["action"] in ("exchange", "algo", "route"):
         raise ValueError("The simulated exchange requires the demo source.")
     if scanner and cmd["action"] in ("tick", "order"):
         symbol = cmd["symbol"]
@@ -165,7 +165,7 @@ class PaperStore:
             self.events.c.account == self.source, self.events.c.intent == key)).mappings().first()
         if seen:
             original = seen["command"].copy()
-            if observed and original["action"] == "algo":
+            if observed and original["action"] in ("algo","route"):
                 for field in observed:
                     original.pop(field, None)
             if market is not None and original["action"] == "exchange":

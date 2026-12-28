@@ -1,4 +1,4 @@
-"""One simulated venue per paper workspace. No provider or broker IO.
+"""Single-book execution and multi-venue simulation per workspace. No broker IO.
 
 The matching lane serializes both simulated and HTTP arrivals. Financial
 revisions and durable exchange sequences advance independently. WebSocket
@@ -7,6 +7,7 @@ sequence numbers remain connection-session specific.
 from collections import Counter
 from logging import getLogger
 from threading import Event, Lock, Thread
+from time import monotonic
 from uuid import uuid4
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -14,6 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from edgedesk.trading import oms_core, schedule_worker
 from edgedesk.trading.exchange_journal import book_for, HistoryError
 from edgedesk.trading.paper_store import transaction
+from edgedesk.trading.venue_hub import VenueHub
 
 log = getLogger("uvicorn.error")
 
@@ -39,6 +41,7 @@ class Exchange:
         self.store = store
         self.session = uuid4().hex
         self.lock = Lock()
+        self.hub = VenueHub(self)
         self.recovered = {}
         self.blocked = {}
         self.frames = {}
@@ -54,6 +57,7 @@ class Exchange:
             return
         with transaction(self.store.engine) as db:
             row = self.store._row(db, True)
+            self.hub.restore(db, row)
             for symbol in row["snapshot"]["quotes"]:
                 try:
                     self.recovered[symbol] = self.store.depth.recover(db, row["snapshot"], symbol)
@@ -72,9 +76,15 @@ class Exchange:
             self.worker.join()
 
     def _run(self):
-        while not self.stop.wait(1):
+        next_quote = monotonic()+1
+        while not self.stop.wait(.05):
             try:
-                self.advance()
+                refresh = monotonic() >= next_quote
+                if refresh:
+                    next_quote = monotonic()+1
+                    self.advance()
+                if refresh or self.hub.working:
+                    self.hub.pump(refresh)
             except (SQLAlchemyError, ValueError):
                 log.warning("Market depth update deferred. Retrying on the next cycle.")
 

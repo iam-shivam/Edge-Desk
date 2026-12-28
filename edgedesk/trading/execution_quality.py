@@ -110,6 +110,8 @@ def report(paper, events, symbol, rates, version, terminal_marks, side=None):
         row = ticket(order, by_order[key], *arrivals[key], terminal_marks.get(key), key in replaced)
         if "parent_id" in order:
             row.update(parent_id=order["parent_id"], slot=order["slot"])
+        if order.get("venue_id"):
+            row.update(venue_id=order["venue_id"], execution_id=order["execution_id"])
         rows.append(row)
     return dict(symbol=symbol, side=side, revision=paper["revision"], rejected=rejected,
                 settings_version=version, summary=totals(rows), rows=rows,

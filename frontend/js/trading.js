@@ -154,7 +154,7 @@ function simulator(a){
 function orderBook(a){
  const rows=a.orders.map(o=>{
   const tint=o.status==='FILLED'?'up':active(o)?'amber':'muted'
-  const state=`<span class="${tint}">${esc(o.status)}</span>${o.triggered?' · triggered':''}${o.venue==='depth'?' · Depth '+esc(o.tif):''}${o.parent_id?' · Parent #'+o.parent_id:o.venue==='algo'?' · '+esc(o.strategy)+(o.paused?' paused':' parent'):''}`
+  const state=`<span class="${tint}">${esc(o.status)}</span>${o.triggered?' · triggered':''}${o.venue==='depth'?' · '+(o.venue_id?'Venue '+esc(o.venue_id):'Depth')+' '+esc(o.tif):''}${o.parent_id?' · Parent #'+o.parent_id:o.venue==='algo'?' · '+esc(o.strategy)+(o.paused?' paused':' parent'):o.venue==='route'?' · Routed '+esc(o.policy):''}`
   const cancel=!window.SNAPSHOT&&accessDesk.can('trade')&&active(o)?`<button type="button" class="pd-danger" data-pd-click="cancel" data-pd-cancel="${o.id}" aria-label="Cancel order ${o.id}"${disable(locked())}>Cancel</button>`:''
   const link=`<button type="button" data-pd-click="journal" data-pd-id="${o.id}" title="View ledger entries for this order">#${o.id}</button>`
   return [link,esc(o.symbol),`<span class="${o.side==='BUY'?'up':'down'}">${esc(o.side)}</span> ${esc(o.kind)}`,
