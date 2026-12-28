@@ -25,6 +25,7 @@ PROTECTED = frozenset((
 ))
 # Explicit allow lists. Registering a new route alone does not make it available.
 READ = {
+    "/api/v1/paper/algorithms": BOOK,
     "/api/v1/paper/recovery": BOOK, "/api/v1/paper/recovery/verify": BOOK,
     "/api/v1/paper/execution-quality": BOOK,
     "/api/v1/paper/depth": BOOK,
@@ -42,6 +43,8 @@ READ = {
     AUTH + "/sessions": ALL,
 }
 WRITE = {
+    "/api/v1/paper/algorithms": TRADE, "/api/v1/paper/algorithms/control": TRADE,
+    "/api/v1/paper/algorithms/benchmark": BOOK,
     "/api/v1/paper/recovery/drill": CONTROL,
     "/api/v1/paper/exchange": TRADE,
     "/api/v1/corporate-actions/import": SETTLE,

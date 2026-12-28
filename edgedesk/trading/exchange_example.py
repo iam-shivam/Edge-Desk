@@ -1,6 +1,6 @@
 """Offline walkthrough derived solely from the fictional paper seed."""
 from edgedesk.settlement import charges, posttrade
-from edgedesk.trading import oms_core, paper_seed, execution_quality
+from edgedesk.trading import oms_core, paper_seed, execution_quality, parent_costs, slicing
 from edgedesk.trading.matching import OrderBook
 
 
@@ -39,6 +39,23 @@ def example():
                            tape=tape, prints=rows, orders=[], anchor=anchor))
     paper = posttrade.replay(dict(snapshot=state,revision=len(events)-1),events,postings,oms_core.apply)
     quality = execution_quality.report(paper, events, symbol, charges.presets()["delivery"], 0, {})
-    return dict(quality=dict(quality, symbols=[symbol], as_of=frames[-1]["at"]),
+    return dict(algorithms=algorithms(symbol, anchor),
+                quality=dict(quality, symbols=[symbol], as_of=frames[-1]["at"]),
                 history=dict(symbol=symbol, symbols=[symbol], head=len(frames), frames=frames,
                              snapshots=[], snapshot_count=0, timeline=frames[::-1], stats={}, startup=None))
+
+
+def algorithms(symbol, anchor):
+    """A single isolated comparison also supplies the initial read-only schedule."""
+    book = OrderBook(anchor)
+    book.replenish(0)
+    weights, label = slicing.profile([], 4)
+    cmd = dict(symbol=symbol, side="BUY", qty=8, slots=4, interval=5, strategy="TWAP",
+               price=anchor+50, kind="LIMIT", participation=20, clip=2)
+    comparison = parent_costs.benchmark(cmd, book.external(), weights, label,
+                                        charges.presets()["delivery"], 0, "2025-02-14", "RISE")
+    p = dict(comparison["results"][1], id=1, paused=False, due=None, reason="")
+    p["timeline"] = [dict(r, at=f"2025-02-14T10:00:{r['elapsed']:02d}+05:30")
+                     for r in p["timeline"]]
+    return dict(symbol=symbol, symbols=[symbol], anchor=anchor, parents=[p], benchmark=comparison,
+                settings_version=0, shares=p["filled"], available=10_000_000-p["value"])

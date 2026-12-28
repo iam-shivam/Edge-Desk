@@ -72,7 +72,7 @@ def totals(rows):
                 closed_fees=sum(r["fees"] for r in final))
 
 
-def report(paper, events, symbol, rates, version, terminal_marks, side=None):
+def allocations(paper, events, rates):
     """Scope after allocating fees across *all* fills on each trading day."""
     if not paper["audit"]["ok"]:
         raise ValueError("Resolve paper reconciliation errors before measuring executions.")
@@ -85,6 +85,11 @@ def report(paper, events, symbol, rates, version, terminal_marks, side=None):
             by_order[f["order_id"]].append(dict(id=f["id"], qty=f["qty"], price=f["price"],
                 amount=f["amount"], at=events[f["revision"]]["at"], revision=f["revision"],
                 fee=line["total"], components={k:line[k] for k in charges.COMPONENTS}))
+    return by_order
+
+
+def report(paper, events, symbol, rates, version, terminal_marks, side=None):
+    by_order = allocations(paper, events, rates)
     arrivals = {}
     rejected = 0
     for ev in events:
@@ -102,7 +107,10 @@ def report(paper, events, symbol, rates, version, terminal_marks, side=None):
     rows = []
     for order in orders:
         key = order["id"]
-        rows.append(ticket(order, by_order[key], *arrivals[key], terminal_marks.get(key), key in replaced))
+        row = ticket(order, by_order[key], *arrivals[key], terminal_marks.get(key), key in replaced)
+        if "parent_id" in order:
+            row.update(parent_id=order["parent_id"], slot=order["slot"])
+        rows.append(row)
     return dict(symbol=symbol, side=side, revision=paper["revision"], rejected=rejected,
                 settings_version=version, summary=totals(rows), rows=rows,
                 by_side={s:totals([r for r in rows if r["side"] == s]) for s in ("BUY","SELL")})

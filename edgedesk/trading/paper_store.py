@@ -74,7 +74,7 @@ def fresh(stamp, when):
 
 def execute(state, cmd, at, scanner):
     """All deterministic checks are replayed at the original decision time."""
-    if scanner and cmd["action"] == "exchange":
+    if scanner and cmd["action"] in ("exchange", "algo"):
         raise ValueError("The simulated exchange requires the demo source.")
     if scanner and cmd["action"] in ("tick", "order"):
         symbol = cmd["symbol"]
@@ -157,7 +157,7 @@ class PaperStore:
         with transaction(self.engine) as db:
             return self.submit_in(db, key, cmd)
 
-    def submit_in(self, db, key, cmd, *, preview=False, market=None):
+    def submit_in(self, db, key, cmd, *, preview=False, market=None, observed=None):
         """Use the caller's account transaction. A preview validates without posting."""
         row = self._row(db, True)
         at = self.clock().isoformat()
@@ -165,6 +165,9 @@ class PaperStore:
             self.events.c.account == self.source, self.events.c.intent == key)).mappings().first()
         if seen:
             original = seen["command"].copy()
+            if observed and original["action"] == "algo":
+                for field in observed:
+                    original.pop(field, None)
             if market is not None and original["action"] == "exchange":
                 # Liquidity is a server observation, never part of client intent.
                 original.pop("market", None)
@@ -174,6 +177,8 @@ class PaperStore:
                         accepted=seen["accepted"], replayed=True)
         if market is not None:
             cmd = dict(cmd, market=market)
+        if observed:
+            cmd = dict(cmd, **observed)
         state = deepcopy(row["snapshot"])
         offset = len(state["journal"])
         revision = row["revision"] + 1

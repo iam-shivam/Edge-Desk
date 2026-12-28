@@ -35,7 +35,7 @@ const executionDesk=(()=>{
     <select id="xr-symbol" aria-label="Exchange symbol" ${!live()?'disabled':''}>${symbols(data.symbols)}</select>
     ${tab===38&&live()?`<select id="xr-side" aria-label="Order side">${ops.opt('','Both sides',!side)}${ops.opt('BUY','Buys',side==='BUY')}${ops.opt('SELL','Sells',side==='SELL')}</select>`:''}
     <i>${live()?'SIMULATED':'OFFLINE SAMPLE'}</i></div>
-    <div class="actions">${link(36,'Market depth')}${tab===37?link(38,'Execution quality'):link(37,'Exchange recovery')}
+    <div class="actions">${link(36,'Market depth')}${tab===37?link(38,'Execution quality'):link(37,'Exchange recovery')}${link(39,'Algo execution')}
      ${live()?nav('reload','Refresh'):''}</div></div>
     <div id="xr-error" role="alert"></div>`
  }
@@ -196,7 +196,7 @@ const executionDesk=(()=>{
    const v=o.slippage_bps
    return `<button data-xr="order-${o.id}" class="xr-ticket" aria-pressed="false">
     <span><strong>#${o.id} <span class="${o.side==='BUY'?'up':'down'}">${esc(o.side)}</span></strong>
-    <small>${esc(o.kind)} · ${esc(o.tif)} · ${time(o.at)}</small></span>
+    <small>${o.parent_id?'Parent #'+o.parent_id+' · ':''}${esc(o.kind)} · ${esc(o.tif)} · ${time(o.at)}</small></span>
     <span>${q(o.filled)} / ${q(o.qty)}<small>${esc(o.status)}</small></span>
     <span class="xr-drift ${tone(v)}">${bps(v)}<span class="xr-axis"><span style="width:${50*Math.abs(v||0)/max}%;${v<0?'right':'left'}:50%"></span></span></span>
    </button>`
@@ -245,6 +245,7 @@ const executionDesk=(()=>{
   const b=e.target.closest('button')
   if(!b)return
   if(b.dataset.tab==='36')depthDesk.select(symbol)
+  if(b.dataset.tab==='39')algorithmDesk.select(symbol)
   const key=b.dataset.xr
   if(!key||b.disabled)return
   e.stopPropagation()

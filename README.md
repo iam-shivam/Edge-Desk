@@ -10,6 +10,10 @@ Open **PaperDesk.cmd** and choose [Market depth](http://127.0.0.1:8787/#depth). 
 
 After updating, back up existing paper accounts before startup. Migration 0017 adds a journal for each symbol. Use [Exchange recovery](docs/EXCHANGE_RECOVERY.md) to inspect a historical queue, verify fills against settlement and simulate a lost acknowledgement in a temporary SQLite account. [Execution quality](docs/EXECUTION_QUALITY.md) shows fill VWAP, side-adjusted slippage, estimated fees, missed-share cost and implementation shortfall. Both views are available from Market depth and in the read-only sample.
 
+## Algorithmic execution and benchmarking
+
+Use [Algo execution](http://127.0.0.1:8787/#algorithms) to schedule a paper parent order, pause or resume it and inspect child fills. [Execution benchmarks](http://127.0.0.1:8787/#execution-benchmark) compares immediate execution, TWAP, VWAP, POV, iceberg clips and adaptive sizing under identical simulated market inputs. Inspect the target curve, fee breakdown and parent shortfall or export CSV. SQLite runs locally with **PaperDesk.cmd**. Docker is optional. See the [walkthrough and API](docs/ALGORITHMIC_EXECUTION.md) or [offline comparison](Sample.html#execution-benchmark).
+
 ## Project structure
 
 Run commands from the repository root. Start **TeamDesk.cmd** for the signed-in paper dashboard, **PaperDesk.cmd** for personal paper trading, or **Start.cmd** for research. For an offline preview open [Sample.html](Sample.html). The default paper setup uses SQLite. Docker is optional.

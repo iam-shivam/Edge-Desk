@@ -7,6 +7,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from edgedesk.trading.matching import OrderBook
+from edgedesk.trading import slicing
 
 IST = timezone(timedelta(hours=5, minutes=30))
 DEFAULT_LIMITS = dict(max_order=2_500_000, max_symbol=5_000_000,
@@ -107,6 +108,8 @@ def _cancel(s, o, now, reason):
     if o["reserved"]:
         _post(s, now, o, "Release reservation", FREE, HELD, o["reserved"])
     o.update(status="CANCELLED", reason=reason, updated=now, reserved=0)
+    if o.get("venue") == "algo":
+        o.update(mark=s["quotes"][o["symbol"]]["price"], paused=False, due=None)
 
 
 def _enforce(s, now):
@@ -132,7 +135,7 @@ def _allocate(total, units, denominator):
     return (total * units + denominator // 2) // denominator
 
 
-def _buy(s, o, now, qty, amount):
+def _buy(s, o, now, qty, amount, *, ticket=None):
     symbol = o["symbol"]
     earmarked = qty * o["basis"]
     left = o["reserved"] - earmarked
@@ -140,11 +143,12 @@ def _buy(s, o, now, qty, amount):
     if reason:
         _cancel(s, o, now, reason)
         return False
+    entry = ticket or o
     if amount > earmarked:
-        _post(s, now, o, "Price gap", HELD, FREE, amount - earmarked)
-    _post(s, now, o, "Buy fill", STOCK, HELD, amount)
+        _post(s, now, entry, "Price gap", HELD, FREE, amount - earmarked)
+    _post(s, now, entry, "Buy fill", STOCK, HELD, amount)
     if earmarked > amount:
-        _post(s, now, o, "Price improvement", FREE, HELD, earmarked - amount)
+        _post(s, now, entry, "Price improvement", FREE, HELD, earmarked - amount)
     o["reserved"] = left
     p = s["positions"].setdefault(symbol, dict(qty=0, cost=0))
     p["qty"] += qty
@@ -152,18 +156,19 @@ def _buy(s, o, now, qty, amount):
     return True
 
 
-def _sell(s, o, now, qty, amount):
+def _sell(s, o, now, qty, amount, *, ticket=None):
     symbol = o["symbol"]
     if o["value"] + amount > s["limits"]["max_order"]:
         _cancel(s, o, now, "Fill would exceed the per-order limit.")
         return False
     p = s["positions"][symbol]
     basis = _allocate(p["cost"], qty, p["qty"])
-    _post(s, now, o, "Sell fill", FREE, STOCK, min(basis, amount))
+    entry = ticket or o
+    _post(s, now, entry, "Sell fill", FREE, STOCK, min(basis, amount))
     if amount > basis:
-        _post(s, now, o, "Realized gain", FREE, PNL, amount - basis)
+        _post(s, now, entry, "Realized gain", FREE, PNL, amount - basis)
     elif basis > amount:
-        _post(s, now, o, "Realized loss", PNL, STOCK, basis - amount)
+        _post(s, now, entry, "Realized loss", PNL, STOCK, basis - amount)
     p["qty"] -= qty
     p["cost"] -= basis
     if not p["qty"]:
@@ -176,7 +181,7 @@ def _match(s, symbol, now):
     quote = s["quotes"][symbol]
     price = quote["price"]
     for o in s["orders"]:
-        if o["symbol"] != symbol or o["status"] not in PENDING or o.get("venue") == "depth":
+        if o["symbol"] != symbol or o["status"] not in PENDING or o.get("venue") in ("depth", "algo"):
             continue
         buy = o["side"] == "BUY"
         if o["kind"] == "LIMIT" and (price > o["price"] if buy else price < o["price"]):
@@ -237,6 +242,58 @@ def resting(state, symbol):
             and o["symbol"] == symbol and o["status"] in PENDING]
 
 
+def _parent(s, cmd):
+    key = _positive(cmd.get("parent_id"), "parent ID")
+    parent = s["orders"][key-1] if key <= len(s["orders"]) else None
+    if not parent or parent.get("venue") != "algo" or parent["status"] not in PENDING:
+        raise ValueError("Choose an active parent order.")
+    return parent
+
+
+def _schedule(s, cmd, now):
+    op = cmd["op"]
+    if op == "start":
+        slicing.validate(cmd)
+        if len(slicing.active(s["orders"])) >= 12:
+            raise ValueError("Close an existing schedule before opening another.")
+        p = _reserve(s, cmd, now)
+        if cmd["market"]["anchor"] != s["quotes"][p["symbol"]]["price"]:
+            raise ValueError("Reference price changed.")
+        p.update(venue="algo", paused=False, index=0, volume=0, timeline=[], mark=None,
+                 mid2=slicing.midpoint2(cmd["market"]), due=slicing.next_due(now, cmd["interval"]),
+                 **{k:cmd[k] for k in ("strategy","slots","interval","participation","clip",
+                                       "seq","weights","profile")})
+    else:
+        p = _parent(s, cmd)
+        if op == "pause" and not p["paused"]:
+            p.update(paused=True, due=None, updated=now)
+        elif op == "resume" and p["paused"]:
+            p.update(paused=False, due=slicing.next_due(now, p["interval"]), updated=now, seq=cmd["seq"])
+        elif op == "cancel":
+            _cancel(s, p, now, cmd.get("reason", "Cancelled by user"))
+        elif op == "wait":
+            slicing.progress(p, cmd, now)
+            if p["index"] == p["slots"]:
+                _cancel(s, p, now, "Schedule ended with unfilled shares")
+        else:
+            raise ValueError("That action is unavailable for this parent.")
+    return dict(action="algo", order_id=p["id"], message=f"Parent #{p['id']} · {op}")
+
+
+def _child(s, p, cmd, now):
+    if (cmd["symbol"] != p["symbol"] or cmd["side"] != p["side"]
+            or cmd.get("price") != p["price"] or cmd["kind"] != "LIMIT" or cmd["tif"] != "IOC"
+            or cmd.get("replace_id") or not 0 < cmd["qty"] <= p["qty"] - p["filled"]):
+        raise ValueError("Child conflicts with parent instructions.")
+    o = dict(id=len(s["orders"])+1, symbol=p["symbol"], side=p["side"], kind="LIMIT",
+             qty=cmd["qty"], price=p["price"], basis=p["price"], filled=0, value=0,
+             status="OPEN", triggered=False, reserved=0, reason="", at=now, updated=now,
+             parent_id=p["id"], slot=cmd["slot"])
+    slicing.progress(p, cmd, now, o)
+    s["orders"].append(o)
+    return o
+
+
 def _exchange(s, cmd, now):
     """Replay the server's external queue against the authoritative reservations."""
     symbol = _symbol(cmd)
@@ -245,6 +302,7 @@ def _exchange(s, cmd, now):
     if symbol not in s["quotes"] or cmd["market"]["anchor"] != s["quotes"][symbol]["price"]:
         raise ValueError("The reference mark changed. Refresh market depth.")
     incoming = None
+    parent = _parent(s, cmd) if "parent_id" in cmd else None
     if cmd.get("replace_id") is not None:
         key = _positive(cmd["replace_id"], "original order ID")
         prior = next((o for o in resting(s, symbol) if o["id"] == key), None)
@@ -257,7 +315,7 @@ def _exchange(s, cmd, now):
     else:
         if cmd["kind"] not in ("MARKET", "LIMIT"):
             raise ValueError("Choose a market or limit order.")
-        incoming = _reserve(s, cmd, now)
+        incoming = _child(s, parent, cmd, now) if parent else _reserve(s, cmd, now)
         priority, left, trades = book.submit(cmd["side"], cmd["qty"], cmd.get("price"),
                                              cmd["tif"], incoming["id"])
         incoming.update(venue="depth", priority=priority, tif=cmd["tif"])
@@ -274,18 +332,26 @@ def _exchange(s, cmd, now):
         if not buy:
             pos = s["positions"][symbol]
             realized = amount - _allocate(pos["cost"], qty, pos["qty"])
-        if not (_buy if buy else _sell)(s, order, now, qty, amount):
+        # The parent owns the single reservation. Each fill posts to its child.
+        owner = parent or order
+        if not (_buy if buy else _sell)(s, owner, now, qty, amount, ticket=order):
             # Nothing is published on a failed match, including all earlier
             # price levels or the cancellation leg of a replacement.
-            raise ValueError(order["reason"])
-        order["filled"] += qty
-        order["value"] += amount
-        order.update(status="FILLED" if order["filled"] == order["qty"] else "PARTIAL",
-                     updated=now)
+            raise ValueError(owner["reason"])
+        for item in ([parent, order] if parent else [order]):
+            item["filled"] += qty
+            item["value"] += amount
+            item.update(status="FILLED" if item["filled"] == item["qty"] else "PARTIAL",
+                        updated=now)
         trade.update(realized=realized, side=order["side"])
     if incoming:
         if left and cmd["tif"] == "IOC":
             _cancel(s, incoming, now, "IOC remainder cancelled")
+        if parent:
+            if parent["status"] == "FILLED":
+                parent.update(mark=book.anchor, due=None)
+            elif parent["index"] == parent["slots"]:
+                _cancel(s, parent, now, "Schedule ended with unfilled shares")
         message = (f"Exchange #{incoming['id']} · {incoming['filled']} of {incoming['qty']} filled"
                    + (f" · {incoming['reason']}" if incoming["reason"] else ""))
     else:
@@ -302,6 +368,8 @@ def _execute(s, cmd, now):
     roll_day(s, now)
     if action == "exchange":
         return _exchange(s, cmd, now)
+    if action == "algo":
+        return _schedule(s, cmd, now)
     if action == "order":
         o = _reserve(s, cmd, now)
         _match(s, o["symbol"], now)
@@ -355,6 +423,7 @@ def _reconcile(s, bal):
     units, locked = Counter(), Counter()
     net_cash = s["initial"]
     reserved = 0
+    parents, children = {}, {}
     for idx, order in enumerate(s["orders"], 1):
         pending, buy = order["status"] in PENDING, order["side"] == "BUY"
         remaining = order["qty"] - order["filled"]
@@ -365,9 +434,24 @@ def _reconcile(s, bal):
         reserved += expected
         if pending and not buy:
             locked[order["symbol"]] += remaining
+        if order.get("venue") == "algo":
+            parents[idx] = order
+            continue  # A parent summarizes its children and holds only the remainder.
+        if "parent_id" in order:
+            if pending or order["parent_id"] not in parents:
+                errors.append("Invalid child order.")
+            children.setdefault(order["parent_id"], []).append(order)
         sign = 1 if buy else -1
         units[order["symbol"]] += order["filled"] * sign
         net_cash -= order["value"] * sign
+    for key, p in parents.items():
+        legs = children.get(key, [])
+        if (p["filled"] != sum(o["filled"] for o in legs)
+                or p["value"] != sum(o["value"] for o in legs)
+                or p["index"] != len(p["timeline"]) or p["index"] > p["slots"]
+                or [(o["id"],o["slot"]) for o in legs] !=
+                [(r["order_id"],r["slot"]) for r in p["timeline"] if r["order_id"]]):
+            errors.append("Parent execution totals differ from its children.")
     for sym in set(units) | set(s["positions"]):
         qty = s["positions"].get(sym, {}).get("qty", 0)
         if units[sym] != qty or locked[sym] > qty:

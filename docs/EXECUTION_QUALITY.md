@@ -1,5 +1,7 @@
 # Paper execution quality
 
+For scheduled paper orders, use [the parent transaction cost report](ALGORITHMIC_EXECUTION.md) to measure one decision across all child attempts. The ticket list below shows each child separately.
+
 Start **PaperDesk.cmd** or **TeamDesk.cmd**, submit a few small tickets through [Market depth](MARKET_DEPTH.md) and open [Execution quality](http://127.0.0.1:8787/#execution-quality). The dashboard covers recorded exchange tickets for the selected symbol and side. Orders from the original single-quote simulator have no independent two-sided arrival book and stay out of this report. The screen reads existing records and never changes holdings or posts fees.
 
 **Try a partial fill.** Choose a limit buy at the best ask, select IOC and request more shares than that level displays, within your account limits. The simulated queue can change between the estimate and submission. When a remainder is cancelled, inspect the order's fill references, fee estimate and missed-share cost. Compare the references with [Trades & charges](TRADE_RECONCILIATION.md).

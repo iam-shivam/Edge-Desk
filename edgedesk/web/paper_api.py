@@ -46,7 +46,7 @@ from edgedesk.risk.risk_store import RiskStore, RiskWorker
 from edgedesk.settlement import statement_check
 from edgedesk.streaming.live_stream import LiveStream
 from edgedesk.trading.exchange import Exchange, delta
-from edgedesk.trading import exchange_api
+from edgedesk.trading import algorithm_api, exchange_api
 from edgedesk.trading.exchange_journal import HistoryError
 from edgedesk.trading.paper_seed import paise
 from edgedesk.trading.paper_store import Conflict, PaperStore, database_engine, fresh
@@ -322,7 +322,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 await run_in_threadpool(dispatcher.stop)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.13", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.14", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.team = team
     app.state.daily_close = daily
@@ -353,6 +353,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     app.state.stream = stream
     app.state.exchange = exchange
     app.include_router(exchange_api.router(exchange, trades, token))
+    app.include_router(algorithm_api.router(exchange, trades, token))
     app.state.risks = risks
     app.state.risk_worker = risk_worker
     app.include_router(risk_api.router(store, risks, risk_worker, token))

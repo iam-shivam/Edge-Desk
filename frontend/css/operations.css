@@ -1,7 +1,7 @@
 /* Leave the active research page in reach on smaller desktop monitors. */
 @media(min-width:1141px){
  aside{gap:18px;padding-top:14px}
- #nav{position:sticky;top:10px;max-height:calc(100vh - 22px);overflow-y:auto;scrollbar-width:thin;gap:3px;z-index:1;background:var(--bg)}
+ #nav{position:sticky;top:10px;max-height:calc(100vh - 104px);overflow-y:auto;scrollbar-width:thin;gap:3px;z-index:1;background:var(--bg)}
  #nav button{padding:9px 8px;font-size:13px}
  #nav button[data-tab="19"]{margin-top:7px}
  aside .foot{margin-top:auto}

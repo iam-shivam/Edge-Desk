@@ -76,6 +76,9 @@ class AccessTests(unittest.TestCase):
         with self.client.websocket_connect(socket, headers={"origin":URL}) as ws:
             self.assertEqual(ws.receive_json()["symbol"], "INFY")
         self.assertEqual(self.post("paper/exchange", {}).status_code, 403)
+        self.assertEqual(self.post("paper/algorithms", {}).status_code, 403)
+        self.assertEqual(self.post("paper/algorithms/control", {}).status_code, 403)
+        self.assertEqual(self.client.get(API+"paper/algorithms?symbol=INFY").status_code, 200)
         self.assertEqual(self.client.get(API+"paper/recovery?symbol=INFY").status_code, 200)
         self.assertEqual(self.client.get(API+"paper/execution-quality?symbol=INFY").status_code, 200)
         self.assertEqual(self.post("paper/recovery/drill", {}).status_code, 403)

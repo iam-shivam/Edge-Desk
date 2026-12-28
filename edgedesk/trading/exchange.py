@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from edgedesk.trading import oms_core
+from edgedesk.trading import oms_core, schedule_worker
 from edgedesk.trading.exchange_journal import book_for, HistoryError
 from edgedesk.trading.paper_store import transaction
 
@@ -61,7 +61,7 @@ class Exchange:
                     self.blocked[symbol] = str(exc)
                     log.error("Exchange recovery blocked for %s", symbol)
                     continue
-                if oms_core.resting(row["snapshot"], symbol):
+                if oms_core.resting(row["snapshot"], symbol) or schedule_worker.running(row, symbol):
                     self.working.add(symbol)
         self.worker = Thread(target=self._run, name="paper-depth", daemon=True)
         self.worker.start()
@@ -99,7 +99,7 @@ class Exchange:
         orders = [o for o in view["orders"] if o["symbol"] == symbol and o.get("venue") == "depth"]
         active = [o for o in orders if o["status"] in oms_core.PENDING]
         recent = [o for o in orders if o["status"] not in oms_core.PENDING][:8]
-        if active:
+        if active or schedule_worker.running(row, symbol):
             self.working.add(symbol)
         else:
             self.working.discard(symbol)
@@ -147,6 +147,35 @@ class Exchange:
             return dict(frame=frame, receipt=result["receipt"], accepted=result["accepted"],
                         replayed=result["replayed"])
 
+    def schedule(self, key, cmd):
+        """Freeze server observations and start or change a parent under the account lock."""
+        with self.lock:
+            with transaction(self.store.engine) as db:
+                row = self.store._row(db, True)
+                if cmd["op"] == "start":
+                    symbol = cmd["symbol"]
+                else:
+                    idx = cmd["parent_id"] - 1
+                    orders = row["snapshot"]["orders"]
+                    if idx < 0 or idx >= len(orders) or orders[idx].get("venue") != "algo":
+                        raise ValueError("Unknown parent order.")
+                    symbol = orders[idx]["symbol"]
+                extra = {}
+                if cmd["op"] in ("start", "resume"):
+                    cursor = self._current(db, row, symbol)
+                    extra["seq"] = cursor.seq
+                    if cmd["op"] == "start":
+                        weights, label = schedule_worker.profile(db, self.store.depth, symbol, cmd["slots"])
+                        extra.update(weights=weights, profile=label, market=cursor.state["market"])
+                result = self.store.submit_in(db, "intent:" + key, dict(cmd, action="algo"),
+                                              observed=extra)
+                row = self.store._row(db, False)
+            if schedule_worker.running(row, symbol):
+                self.working.add(symbol)
+            elif not oms_core.resting(row["snapshot"], symbol):
+                self.working.discard(symbol)
+            return {k:result[k] for k in ("receipt", "accepted", "replayed")}
+
     def advance(self):
         """One shared simulation step per watched or working instrument."""
         with self.lock:
@@ -180,4 +209,6 @@ class Exchange:
                 cursor = self.store.depth.append(db, symbol, current, kind="FLOW",
                     revision=row["revision"], at=self.store.clock().isoformat(), market=book.external(),
                     orders=current.state["orders"], step=step, trades=trades, side=side)
+            if schedule_worker.running(row, symbol):
+                row, cursor = schedule_worker.dispatch(self.store, db, row, symbol, cursor)
         self._publish(row, symbol, cursor)

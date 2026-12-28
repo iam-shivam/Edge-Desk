@@ -64,7 +64,7 @@ const depthDesk=(()=>{
   root().innerHTML=`<div class="dx-bar row"><div class="actions">
    <select id="dx-symbol" aria-label="Depth instrument" ${symbols.length===1?'disabled':''}>${symbols.map(s=>ops.opt(s,s,s===symbol)).join('')}</select>
    <i>SIMULATED</i><span id="dx-status" role="status"></span></div>
-   <div class="actions"><small id="dx-seq"></small>${ops.nav(37,'Replay & recovery')}${ops.nav(38,'Execution quality')}${ops.nav(14,'Paper desk →')}</div></div>
+   <div class="actions"><small id="dx-seq"></small>${ops.nav(39,'Algo execution')}${ops.nav(37,'Replay & recovery')}${ops.nav(38,'Execution quality')}${ops.nav(14,'Paper desk →')}</div></div>
    <div class="dx-strip" id="dx-strip"></div>
    <div class="dx-layout">
     <section class="dx-market"><div class="row"><h2>Market depth</h2>
@@ -228,6 +228,7 @@ const depthDesk=(()=>{
  function act(e){
   const b=e.target.closest('button')
   if(b?.dataset.tab)executionDesk.select(symbol)
+  if(b?.dataset.tab==='39')algorithmDesk.select(symbol)
   if(!b||b.dataset.tab||b.type==='submit')return
   e.stopPropagation()
   if(b.id==='dx-curve'||b.id==='dx-ladder'){
