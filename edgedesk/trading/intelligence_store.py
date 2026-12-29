@@ -8,10 +8,18 @@ from uuid import uuid4
 from sqlalchemy import MetaData, Table, func, select
 
 from edgedesk.trading import impact_lab, surveillance
-from edgedesk.trading.surveillance_engine import Monitor, active
+from edgedesk.trading.surveillance_engine import Monitor
 from edgedesk.trading.paper_store import Conflict, transaction
 
 log = logging.getLogger("uvicorn.error")
+
+
+def case_page(cases, account, status=None, offset=0):
+    c = cases.c
+    query = select(cases).where(c.account == account)
+    if status:
+        query = query.where(c.status == status)
+    return query.order_by(c.revision.desc(), c.id).limit(25).offset(offset)
 
 
 class Intelligence:
@@ -165,14 +173,10 @@ class Intelligence:
             if self.book.dialect == "postgresql":
                 db.execution_options(isolation_level="REPEATABLE READ")
             scan = db.execute(self.read(self.scans)).mappings().first()
-            policy = active(self.monitor._policies(db))
+            policy = self.monitor.current_policy(db)
             counts = dict(db.execute(select(t.c.status, func.count()).where(
                 self.scope(t)).group_by(t.c.status)).all())
-            q = self.read(t)
-            if status:
-                q = q.where(t.c.status == status)
-            items = db.execute(q.order_by(t.c.revision.desc(), t.c.id).limit(25)
-                               .offset(offset)).mappings().all()
+            items = db.execute(case_page(t, self.account, status, offset)).mappings().all()
             items = {r["id"]:dict(r, history=[]) for r in items}
             if items:
                 for r in db.execute(self.read(a).where(a.c.case_id.in_(items.keys()))

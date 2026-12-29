@@ -1,0 +1,339 @@
+{
+  "schema": "edge-benchmark-1",
+  "completed": "2026-12-29T11:34:33.787642+00:00",
+  "backend": "postgresql",
+  "python": "3.11.0",
+  "os": "Windows",
+  "transport": "ASGI",
+  "profile": "mixed",
+  "warmup": 10,
+  "stages": [
+    {
+      "clients": 1,
+      "seconds": 4.788111,
+      "cpu_seconds": 3.9531,
+      "rps": 25.06,
+      "checks": {
+        "writes": true,
+        "ledger": true,
+        "surveillance": true,
+        "outbox": true,
+        "cash": true,
+        "idempotency": true
+      },
+      "requests": 120,
+      "errors": 0,
+      "statuses": {
+        "200": 120
+      },
+      "sql_per_request": 4.0,
+      "sql_ms_per_request": 8.8288,
+      "p50_ms": 36.0927,
+      "p95_ms": 95.3749,
+      "p99_ms": 140.0449,
+      "routes": {
+        "tick": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 6.0,
+          "sql_ms_per_request": 15.6678,
+          "p50_ms": 44.7896,
+          "p95_ms": 140.0449,
+          "p99_ms": 167.2296
+        },
+        "portfolio": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 1.0,
+          "sql_ms_per_request": 3.816,
+          "p50_ms": 37.5429,
+          "p95_ms": 47.1337,
+          "p99_ms": 51.6407
+        },
+        "cases": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 5.0,
+          "sql_ms_per_request": 10.0769,
+          "p50_ms": 34.0089,
+          "p95_ms": 60.3553,
+          "p99_ms": 60.4652
+        },
+        "events": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 2.0,
+          "sql_ms_per_request": 4.607,
+          "p50_ms": 25.8647,
+          "p95_ms": 42.2776,
+          "p99_ms": 51.1248
+        },
+        "overview": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 6.0,
+          "sql_ms_per_request": 9.9763,
+          "p50_ms": 35.3907,
+          "p95_ms": 55.4714,
+          "p99_ms": 81.36
+        }
+      },
+      "failures": []
+    },
+    {
+      "clients": 4,
+      "seconds": 4.004604,
+      "cpu_seconds": 4.4062,
+      "rps": 29.97,
+      "checks": {
+        "writes": true,
+        "ledger": true,
+        "surveillance": true,
+        "outbox": true,
+        "cash": true,
+        "idempotency": true
+      },
+      "requests": 120,
+      "errors": 0,
+      "statuses": {
+        "200": 120
+      },
+      "sql_per_request": 4.0,
+      "sql_ms_per_request": 23.1323,
+      "p50_ms": 103.8602,
+      "p95_ms": 286.9755,
+      "p99_ms": 648.9971,
+      "routes": {
+        "tick": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 6.0,
+          "sql_ms_per_request": 50.9511,
+          "p50_ms": 166.7759,
+          "p95_ms": 424.2402,
+          "p99_ms": 931.6935
+        },
+        "portfolio": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 1.0,
+          "sql_ms_per_request": 6.6398,
+          "p50_ms": 74.7733,
+          "p95_ms": 174.904,
+          "p99_ms": 437.2467
+        },
+        "cases": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 5.0,
+          "sql_ms_per_request": 23.603,
+          "p50_ms": 90.3631,
+          "p95_ms": 496.6443,
+          "p99_ms": 648.9971
+        },
+        "events": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 2.0,
+          "sql_ms_per_request": 11.7067,
+          "p50_ms": 94.3155,
+          "p95_ms": 149.3989,
+          "p99_ms": 169.9099
+        },
+        "overview": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 6.0,
+          "sql_ms_per_request": 22.7609,
+          "p50_ms": 109.8352,
+          "p95_ms": 197.8642,
+          "p99_ms": 206.3123
+        }
+      },
+      "failures": []
+    },
+    {
+      "clients": 8,
+      "seconds": 3.944641,
+      "cpu_seconds": 4.3906,
+      "rps": 30.42,
+      "checks": {
+        "writes": true,
+        "ledger": true,
+        "surveillance": true,
+        "outbox": true,
+        "cash": true,
+        "idempotency": true
+      },
+      "requests": 120,
+      "errors": 0,
+      "statuses": {
+        "200": 120
+      },
+      "sql_per_request": 4.0,
+      "sql_ms_per_request": 36.8142,
+      "p50_ms": 242.2728,
+      "p95_ms": 637.8268,
+      "p99_ms": 743.6562,
+      "routes": {
+        "tick": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 6.0,
+          "sql_ms_per_request": 85.842,
+          "p50_ms": 367.4048,
+          "p95_ms": 672.0495,
+          "p99_ms": 1019.8632
+        },
+        "portfolio": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 1.0,
+          "sql_ms_per_request": 11.4612,
+          "p50_ms": 159.871,
+          "p95_ms": 668.9881,
+          "p99_ms": 669.9459
+        },
+        "cases": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 5.0,
+          "sql_ms_per_request": 35.6908,
+          "p50_ms": 262.8061,
+          "p95_ms": 382.4759,
+          "p99_ms": 410.5295
+        },
+        "events": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 2.0,
+          "sql_ms_per_request": 16.9262,
+          "p50_ms": 152.4139,
+          "p95_ms": 323.9935,
+          "p99_ms": 738.8198
+        },
+        "overview": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 6.0,
+          "sql_ms_per_request": 34.1508,
+          "p50_ms": 232.8615,
+          "p95_ms": 375.5148,
+          "p99_ms": 743.6562
+        }
+      },
+      "failures": []
+    }
+  ],
+  "database": {
+    "rows": 10000,
+    "samples": 15,
+    "migration_ms": 5911.78,
+    "comparisons": [
+      {
+        "query": "case_page",
+        "before": {
+          "plan": [
+            "Limit  (cost=548.87..548.93 rows=25 width=112)",
+            "  ->  Sort  (cost=548.87..570.29 rows=8571 width=112)",
+            "        Sort Key: revision DESC, id",
+            "        ->  Seq Scan on edge_surveillance_cases  (cost=0.00..307.00 rows=8571 width=112)",
+            "              Filter: ((account)::text = 'bench'::text)"
+          ],
+          "p50_ms": 7.9338,
+          "p95_ms": 12.8389,
+          "p99_ms": 12.8389
+        },
+        "after": {
+          "plan": [
+            "Limit  (cost=0.29..3.28 rows=25 width=112)",
+            "  ->  Index Scan using ix_cases_recent on edge_surveillance_cases  (cost=0.29..1027.89 rows=8571 width=112)",
+            "        Index Cond: ((account)::text = 'bench'::text)"
+          ],
+          "p50_ms": 2.4476,
+          "p95_ms": 3.2775,
+          "p99_ms": 3.2775
+        },
+        "matches": true,
+        "returned": 25
+      },
+      {
+        "query": "recent_deliveries",
+        "before": {
+          "plan": [
+            "Limit  (cost=721.30..721.55 rows=100 width=24)",
+            "  ->  Sort  (cost=721.30..741.60 rows=8119 width=24)",
+            "        Sort Key: first_delivered DESC, sequence DESC",
+            "        ->  Seq Scan on edge_outbox_events  (cost=0.00..411.00 rows=8119 width=24)",
+            "              Filter: ((first_delivered IS NOT NULL) AND ((account)::text = 'bench'::text))"
+          ],
+          "p50_ms": 10.6757,
+          "p95_ms": 15.0201,
+          "p99_ms": 15.0201
+        },
+        "after": {
+          "plan": [
+            "Limit  (cost=0.29..15.10 rows=100 width=24)",
+            "  ->  Index Only Scan Backward using ix_outbox_recent on edge_outbox_events  (cost=0.29..1203.32 rows=8119 width=24)",
+            "        Index Cond: (account = 'bench'::text)"
+          ],
+          "p50_ms": 1.6069,
+          "p95_ms": 1.85,
+          "p99_ms": 1.85
+        },
+        "matches": true,
+        "returned": 100
+      }
+    ]
+  },
+  "budgets": {
+    "max_p95_ms": null,
+    "min_rps": null
+  },
+  "passed": true
+}

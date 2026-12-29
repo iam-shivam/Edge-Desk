@@ -113,6 +113,13 @@ def _action(db, actions, row, now, action, note="", actor=None, key=None):
                request_key=key))
 
 
+def recent_deliveries(events, account):
+    e = events.c
+    return (select(e.created, e.first_delivered)
+            .where(e.account == account, e.first_delivered.is_not(None))
+            .order_by(e.first_delivered.desc(), e.sequence.desc()).limit(100))
+
+
 class Outbox:
     def __init__(self, engine, source, clock=time.time, *, lease_seconds=30, max_attempts=5,
                  retry_seconds=1):
@@ -393,9 +400,7 @@ class Outbox:
             oldest = db.scalar(select(func.min(e.created)).where(e.account == self.source,
                                                                  e.status != "delivered"))
             kinds = db.scalars(select(e.kind).where(e.account == self.source).distinct().order_by(e.kind)).all()
-            recent = db.execute(select(e.created,e.first_delivered).where(
-                e.account == self.source, e.first_delivered.is_not(None))
-                .order_by(e.first_delivered.desc(), e.sequence.desc()).limit(100))
+            recent = db.execute(recent_deliveries(self.events, self.source))
             delays = sorted(max(0, end-start)*1000 for start,end in recent)
         p95 = round(delays[ceil(len(delays)*.95)-1], 2) if delays else None
         worker = (self.worker.status() if self.worker else

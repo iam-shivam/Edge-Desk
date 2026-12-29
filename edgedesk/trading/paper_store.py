@@ -4,11 +4,12 @@ from copy import deepcopy
 from datetime import datetime, timedelta
 import os
 from pathlib import Path
-from threading import Event
+from threading import Event, Lock
 
 from alembic import command as migrations
 from alembic.config import Config
 from sqlalchemy import MetaData, Table, URL, create_engine, select, text
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from edgedesk.operations import financial_events
 from edgedesk.trading import oms_core
@@ -38,13 +39,31 @@ def database_engine(filename=None):
         raise RuntimeError("PostgreSQL configuration incomplete. Set EDGE_PG_HOST.")
     path = Path(filename or ROOT / "local" / "paperdesk.sqlite3")
     path.parent.mkdir(parents=True, exist_ok=True)
-    return create_engine(URL.create("sqlite", database=str(path)), hide_parameters=True,
-                         connect_args={"check_same_thread": False, "timeout": 20})
+    engine = create_engine(URL.create("sqlite", database=str(path)), hide_parameters=True,
+                           connect_args={"check_same_thread": False, "timeout": 20})
+    # A local SQLite file has one writer. Wait before checking a connection out
+    # of the pool. BEGIN IMMEDIATE still protects against other processes.
+    engine._edge_writer = Lock()
+    return engine
+
+
+@contextmanager
+def _write_slot(engine, write):
+    gate = getattr(engine, "_edge_writer", None) if write else None
+    if gate is None:
+        yield
+        return
+    if not gate.acquire(timeout=20):
+        raise PoolTimeout("SQLite writer busy")
+    try:
+        yield
+    finally:
+        gate.release()
 
 
 @contextmanager
 def transaction(engine, write=True):
-    with engine.connect() as db:
+    with _write_slot(engine, write), engine.connect() as db:
         if engine.dialect.name == "sqlite":
             # Request the write lock before reading available funds.
             db.exec_driver_sql("PRAGMA foreign_keys=ON")

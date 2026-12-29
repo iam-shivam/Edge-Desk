@@ -228,7 +228,7 @@ const reliabilityDesk=(()=>{
      'No matching request in the recent sample. Search for the trace in recorded events.')}
     <small>Route names hide identifiers. Only requests that produced durable events can have matching records.</small>`)
  }
- function health(s){
+ function health(s,benchmarks){
   const d=s.data,t=d.telemetry
   const summary=tiles([fact('Requests / sec',metric(t.rps),stat(t.window_requests,'recent requests')),
    fact('P95 latency',ms(t.p95_ms),'Last '+metric(t.window_seconds)+' seconds'),
@@ -236,7 +236,7 @@ const reliabilityDesk=(()=>{
    fact('In flight',metric(t.in_flight),'Peak '+metric(t.peak_in_flight))])
   const routes=[...t.routes].sort((a,b)=>(b.p95_ms||0)-(a.p95_ms||0))
   return summary+`<div class="rl-pair">${traffic(t)}${latency(t)}${workers(d)}${alerts(d)}</div>
-   <div id="rel-explorer">${tracePanel(s)}</div>`+
+   ${benchmarks.render()}<div id="rel-explorer">${tracePanel(s)}</div>`+
    section('Route performance',badge('By P95'),
     table(['Route','Requests','4xx','5xx','Recent','Samples','P50','P95','P99'],routes.map(r=>[
      esc(r.method)+' '+esc(r.route),metric(r.requests),metric(r.rejected),metric(r.errors),
@@ -257,12 +257,14 @@ const reliabilityDesk=(()=>{
    el.innerHTML=notice('This account cannot inspect operational records.')
    return
   }
+  const benchmarks=healthTab?benchmarkDesk.create():null
+  benchmarks?.attach(el)
   function draw(message=''){
    if(!el.isConnected)return
    pending=null
    el.innerHTML=`<div role="alert"></div>${top(s)}
     ${message?`<div class="ops-success" role="status">${esc(message)}</div>`:''}
-    ${healthTab?health(s):eventView(s)}`
+    ${healthTab?health(s,benchmarks):eventView(s)}`
   }
   function browsing(){
    return document.hidden||el.contains(document.activeElement)&&document.activeElement.id!=='rel-auto'

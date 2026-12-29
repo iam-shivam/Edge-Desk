@@ -2,7 +2,7 @@
 // No network, cookies, database, test server or browser dependencies.
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm')
-const source=fs.readFileSync(__dirname+'/../../frontend/js/reliability.js','utf8')+'\nreliabilityDesk.start()'
+const source=['benchmark','reliability'].map(file=>fs.readFileSync(__dirname+'/../../frontend/js/'+file+'.js','utf8')).join('\n')+'\nreliabilityDesk.start()'
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
 const id='a'.repeat(32),trace='b'.repeat(32),base='/api/v1/ops'
 function fixture(tab,{status='dead',paper=true,monitor=true,recover=true}={}){

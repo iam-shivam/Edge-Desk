@@ -2,6 +2,10 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Load testing and database performance
+
+Open **System health → Load benchmarks** in [the offline dashboard](Sample.html#health) or [Paper Desk](http://127.0.0.1:8787/#health). Compare concurrent FastAPI requests and database plans using the [SQLite](examples/benchmark.example.json) or [PostgreSQL](examples/benchmark.postgresql.json) report. To measure your machine, install `requirements-test.txt` and run `python -B -m edgedesk.diagnostics.benchmark --output local/benchmark.json` from the project root. Each stage uses a disposable paper account. The default runs without Docker. See the [workloads, results and migration notes](docs/PERFORMANCE.md).
+
 ## Liquidity and surveillance
 
 Open [Anomaly lab](http://127.0.0.1:8787/#anomalies) to see the live surveillance backlog, Isolation Forest scores, order transitions and synthetic validation. Compare a candidate cutoff, review threshold changes and verify incremental detection against a full replay. See the [architecture and local recovery drill](docs/REALTIME_SURVEILLANCE.md) or try [the read-only demo](Sample.html#anomalies). Paper signals require human review.

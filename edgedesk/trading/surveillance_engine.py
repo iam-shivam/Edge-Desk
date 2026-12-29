@@ -50,6 +50,13 @@ class Monitor:
         return [dict(r) for r in db.execute(self.service.read(self.policies)
                 .order_by(self.policies.c.version)).mappings()]
 
+    def current_policy(self, db):
+        # The latest proposal may still be pending. Replay needs the full history.
+        c = self.policies.c
+        latest = (self.service.read(self.policies).where(c.status == "APPROVED")
+                  .order_by(c.version.desc()).limit(1))
+        return active([dict(r) for r in db.execute(latest).mappings()])
+
     def _revision(self, db):
         a = self.book.accounts
         return db.scalar(select(a.c.revision).where(self.service.scope(a)))
@@ -160,11 +167,14 @@ class Monitor:
             self._consistent(db)
             head = self._revision(db)
             row = db.execute(select(t.c.revision,t.c.windows).where(s.scope(t))).first()
-            history = self._policies(db)
-        policy = active(history)
+            recent = self.service.read(self.policies).order_by(self.policies.c.version.desc()).limit(20)
+            history = [dict(r) for r in db.execute(recent).mappings()]
+            policy = next((r for r in history if r["status"] == "APPROVED"), None)
+            if policy is None:
+                policy = self.current_policy(db) if len(history) == 20 else active([])
         profile = row.windows["profile"] if row else {}
         return dict(revision=head, through=row.revision if row else None, active=policy,
-                    history=history[-20:][::-1], metrics=self.stats, error=s.error,
+                    history=history, metrics=self.stats, error=s.error,
                     worker=s.listener.is_alive(), settings=anomaly.summary(profile, policy["config"]["cutoff"]))
 
     def govern(self, cmd, key, actor, *, team):

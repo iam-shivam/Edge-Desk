@@ -1,0 +1,329 @@
+{
+  "schema": "edge-benchmark-1",
+  "completed": "2026-12-29T11:32:13.611392+00:00",
+  "backend": "sqlite",
+  "python": "3.11.0",
+  "os": "Windows",
+  "transport": "ASGI",
+  "profile": "mixed",
+  "warmup": 10,
+  "stages": [
+    {
+      "clients": 1,
+      "seconds": 12.460798,
+      "cpu_seconds": 5.375,
+      "rps": 9.63,
+      "checks": {
+        "writes": true,
+        "ledger": true,
+        "surveillance": true,
+        "outbox": true,
+        "cash": true,
+        "idempotency": true
+      },
+      "requests": 120,
+      "errors": 0,
+      "statuses": {
+        "200": 120
+      },
+      "sql_per_request": 6.0,
+      "sql_ms_per_request": 53.6945,
+      "p50_ms": 92.8055,
+      "p95_ms": 227.7539,
+      "p99_ms": 407.7027,
+      "routes": {
+        "tick": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 8.0,
+          "sql_ms_per_request": 23.413,
+          "p50_ms": 130.8747,
+          "p95_ms": 407.7027,
+          "p99_ms": 459.3308
+        },
+        "portfolio": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 3.0,
+          "sql_ms_per_request": 33.3648,
+          "p50_ms": 45.3105,
+          "p95_ms": 116.8213,
+          "p99_ms": 116.8849
+        },
+        "cases": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 7.0,
+          "sql_ms_per_request": 66.1228,
+          "p50_ms": 84.0466,
+          "p95_ms": 143.9826,
+          "p99_ms": 268.8316
+        },
+        "events": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 4.0,
+          "sql_ms_per_request": 70.4236,
+          "p50_ms": 83.4789,
+          "p95_ms": 181.6213,
+          "p99_ms": 227.7539
+        },
+        "overview": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 8.0,
+          "sql_ms_per_request": 75.1485,
+          "p50_ms": 92.8055,
+          "p95_ms": 232.4523,
+          "p99_ms": 327.2854
+        }
+      },
+      "failures": []
+    },
+    {
+      "clients": 4,
+      "seconds": 5.828347,
+      "cpu_seconds": 4.0469,
+      "rps": 20.59,
+      "checks": {
+        "writes": true,
+        "ledger": true,
+        "surveillance": true,
+        "outbox": true,
+        "cash": true,
+        "idempotency": true
+      },
+      "requests": 120,
+      "errors": 0,
+      "statuses": {
+        "200": 120
+      },
+      "sql_per_request": 6.0,
+      "sql_ms_per_request": 55.3492,
+      "p50_ms": 106.6878,
+      "p95_ms": 552.0942,
+      "p99_ms": 862.0677,
+      "routes": {
+        "tick": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 8.0,
+          "sql_ms_per_request": 32.1424,
+          "p50_ms": 472.5081,
+          "p95_ms": 862.0677,
+          "p99_ms": 875.7897
+        },
+        "portfolio": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 3.0,
+          "sql_ms_per_request": 52.8605,
+          "p50_ms": 71.763,
+          "p95_ms": 166.2784,
+          "p99_ms": 380.2111
+        },
+        "cases": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 7.0,
+          "sql_ms_per_request": 53.6305,
+          "p50_ms": 79.1781,
+          "p95_ms": 155.6802,
+          "p99_ms": 194.2919
+        },
+        "events": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 4.0,
+          "sql_ms_per_request": 79.1033,
+          "p50_ms": 106.318,
+          "p95_ms": 236.9642,
+          "p99_ms": 312.4768
+        },
+        "overview": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 8.0,
+          "sql_ms_per_request": 59.0094,
+          "p50_ms": 106.6878,
+          "p95_ms": 171.97,
+          "p99_ms": 188.0511
+        }
+      },
+      "failures": []
+    },
+    {
+      "clients": 8,
+      "seconds": 5.004448,
+      "cpu_seconds": 4.2188,
+      "rps": 23.98,
+      "checks": {
+        "writes": true,
+        "ledger": true,
+        "surveillance": true,
+        "outbox": true,
+        "cash": true,
+        "idempotency": true
+      },
+      "requests": 120,
+      "errors": 0,
+      "statuses": {
+        "200": 120
+      },
+      "sql_per_request": 6.0,
+      "sql_ms_per_request": 69.7548,
+      "p50_ms": 205.8891,
+      "p95_ms": 953.4561,
+      "p99_ms": 1008.3511,
+      "routes": {
+        "tick": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 8.0,
+          "sql_ms_per_request": 46.2033,
+          "p50_ms": 898.615,
+          "p95_ms": 1008.3511,
+          "p99_ms": 1092.9067
+        },
+        "portfolio": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 3.0,
+          "sql_ms_per_request": 78.3908,
+          "p50_ms": 147.1032,
+          "p95_ms": 374.7249,
+          "p99_ms": 496.3469
+        },
+        "cases": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 7.0,
+          "sql_ms_per_request": 88.9965,
+          "p50_ms": 162.8857,
+          "p95_ms": 361.1309,
+          "p99_ms": 553.8924
+        },
+        "events": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 4.0,
+          "sql_ms_per_request": 67.1528,
+          "p50_ms": 175.1093,
+          "p95_ms": 377.8489,
+          "p99_ms": 500.9876
+        },
+        "overview": {
+          "requests": 24,
+          "errors": 0,
+          "statuses": {
+            "200": 24
+          },
+          "sql_per_request": 8.0,
+          "sql_ms_per_request": 68.0305,
+          "p50_ms": 205.8891,
+          "p95_ms": 366.8713,
+          "p99_ms": 480.6185
+        }
+      },
+      "failures": []
+    }
+  ],
+  "database": {
+    "rows": 10000,
+    "samples": 15,
+    "migration_ms": 163.61,
+    "comparisons": [
+      {
+        "query": "case_page",
+        "before": {
+          "plan": [
+            "SEARCH edge_surveillance_cases USING INDEX ix_surveillance_queue (account=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ],
+          "p50_ms": 2.6919,
+          "p95_ms": 4.5717,
+          "p99_ms": 4.5717
+        },
+        "after": {
+          "plan": [
+            "SEARCH edge_surveillance_cases USING INDEX ix_cases_recent (account=?)"
+          ],
+          "p50_ms": 0.176,
+          "p95_ms": 0.2821,
+          "p99_ms": 0.2821
+        },
+        "matches": true,
+        "returned": 25
+      },
+      {
+        "query": "recent_deliveries",
+        "before": {
+          "plan": [
+            "SEARCH edge_outbox_events USING INDEX ix_outbox_expiry (account=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ],
+          "p50_ms": 5.7642,
+          "p95_ms": 10.6341,
+          "p99_ms": 10.6341
+        },
+        "after": {
+          "plan": [
+            "SEARCH edge_outbox_events USING COVERING INDEX ix_outbox_recent (account=? AND first_delivered>?)"
+          ],
+          "p50_ms": 0.1327,
+          "p95_ms": 0.2856,
+          "p99_ms": 0.2856
+        },
+        "matches": true,
+        "returned": 100
+      }
+    ]
+  },
+  "budgets": {
+    "max_p95_ms": null,
+    "min_rps": null
+  },
+  "passed": true
+}

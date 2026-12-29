@@ -83,6 +83,10 @@ POST requests need a JSON object containing a printable `note` of 5–200 charac
 
 The SQL event and action journals grow with use. No automatic purge is enabled. Keep backups, monitor disk space, and run one FastAPI process per workspace. The included tools provide local request correlation and metrics. There is no remote tracing collector or hosted alert service.
 
+## Load benchmarks
+
+Use **System health → Load benchmarks** to inspect a JSON report from the [isolated API and database benchmark](PERFORMANCE.md). The report shows throughput, response percentiles, SQL calls, query plans and reconciliation checks for the measured workload. The live telemetry on this page continues to show the current server.
+
 ## Verification
 
 ```sh

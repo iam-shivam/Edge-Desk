@@ -94,7 +94,7 @@ jobs:
           tests.python.test_posttrade tests.python.test_posttrade_api tests.python.test_study_audit
           tests.python.test_identity tests.python.test_approvals tests.python.test_team
           tests.python.test_outbox tests.python.test_observability tests.python.test_operations_api
-          tests.python.test_check_operations tests.python.test_workspaces
+          tests.python.test_check_operations tests.python.test_benchmark tests.python.test_workspaces
           tests.python.test_quotas tests.python.test_api_keys
           tests.python.test_daily_close tests.python.test_cases tests.python.test_close_integration
           tests.python.test_trade_store tests.python.test_trade_api
@@ -124,6 +124,7 @@ jobs:
           tests.python.test_routing.RoutingTests
           tests.python.test_intelligence_api.IntelligenceTests
           tests.python.test_monitor.MonitorTests
+          tests.python.test_benchmark.DatabaseTests
           tests.python.test_replay_store tests.python.test_experiment_jobs.ExperimentStoreTests
           tests.python.test_posttrade_api.PostTradeStoreTests tests.python.test_identity.IdentityStoreTests
           tests.python.test_approvals.ApprovalStoreTests tests.python.test_outbox.OutboxStoreTests
@@ -142,7 +143,7 @@ jobs:
           trap 'docker compose down' EXIT
           docker compose config --quiet
           docker compose up --build --wait --wait-timeout 150
-          for asset in / /app.js /style.css /trades.js /trades.css /servicing.js /servicing.css; do
+          for asset in / /app.js /style.css /trades.js /trades.css /servicing.js /servicing.css /benchmark.js; do
             curl -fsS "http://127.0.0.1:8787$asset" -o /dev/null
           done
           curl -fsS http://127.0.0.1:8787/api/v1/health

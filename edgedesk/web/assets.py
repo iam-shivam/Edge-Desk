@@ -7,7 +7,7 @@ ASSETS = ("style.css", "trading.css", "streaming.css", "derivatives.css", "payof
           "quant.js", "trading.js", "streaming.js", "volatility.js", "payoff.js", "derivatives.js",
           "risk.css", "risk.js", "replay_chart.css", "replay_chart.js", "replay.css", "replay.js",
           "operations.css", "studies.js", "settlement.js", "access.css", "access.js",
-          "reliability.css", "reliability.js", "platform.css", "platform.js", "close.css", "close.js",
+          "reliability.css", "benchmark.js", "reliability.js", "platform.css", "platform.js", "close.css", "close.js",
           "trades.css", "trades.js", "servicing.css", "servicing.js", "exchange.css", "exchange.js",
           "execution.css", "execution.js", "algorithms.css", "algorithms.js",
           "routing.css", "routing.js", "intelligence.css", "intelligence.js",

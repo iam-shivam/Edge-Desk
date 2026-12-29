@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from tests.python import test_paper_api as fixture
 from sqlalchemy import event
-from edgedesk.trading import anomaly, impact_lab
+from edgedesk.trading import anomaly, impact_lab, surveillance
 from edgedesk.trading.intelligence_store import Intelligence
 from edgedesk.trading.paper_store import transaction
 
@@ -32,6 +32,22 @@ class MonitorTests(unittest.TestCase):
                 return
             time.sleep(.05)
         self.fail("Surveillance did not catch up")
+
+    def test_approved_policy_older_than_recent_window(self):
+        self.wait_for(0)
+        self.service.close()
+        policy = dict(anomaly.DEFAULTS, cutoff=72)
+        with transaction(self.store.engine) as db:
+            db.execute(self.monitor.policies.insert(), [
+                dict(account=self.store.source, version=i, config=policy if i==2 else anomaly.DEFAULTS,
+                     at=self.clock.isoformat(), maker="owner", note="Threshold review",
+                     status="APPROVED" if i==2 else "REJECTED", effective=1 if i==2 else None)
+                for i in range(2, 25)])
+        with patch.object(self.monitor, "_policies", side_effect=AssertionError("Unbounded policy read")):
+            report = self.monitor.report()
+            self.assertEqual([r["version"] for r in report["history"]], list(range(24,4,-1)))
+            self.assertEqual(report["active"]["version"], 2)
+            self.assertEqual(self.service.inbox()["rules"], surveillance.rules_for(policy))
 
     def test_worker_independence_and_read_only_socket(self):
         entered, release = Event(), Event()
