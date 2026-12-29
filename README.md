@@ -4,6 +4,8 @@ A personal Python dashboard for comparing Indian equities, monitoring index opti
 
 ## Liquidity and surveillance
 
+Open [Anomaly lab](http://127.0.0.1:8787/#anomalies) to see the live surveillance backlog, Isolation Forest scores, order transitions and synthetic validation. Compare a candidate cutoff, review threshold changes and verify incremental detection against a full replay. See the [architecture and local recovery drill](docs/REALTIME_SURVEILLANCE.md) or try [the read-only demo](Sample.html#anomalies). Paper signals require human review.
+
 Start **PaperDesk.cmd** in demo mode. [Liquidity lab](http://127.0.0.1:8787/#liquidity) streams venue depth and compares five execution schedules on seeded market paths. [Trade surveillance](http://127.0.0.1:8787/#surveillance) flags paper activity for human review. Inspect evidence, record a decision and export the case. SQLite is the default. Docker is optional. See the [model assumptions and API](docs/IMPACT_SURVEILLANCE.md) or [offline sample](Sample.html#liquidity).
 
 ## Simulated exchange and market depth

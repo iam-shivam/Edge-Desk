@@ -85,6 +85,7 @@ jobs:
           tests.python.test_algorithms
           tests.python.test_routing tests.python.test_venue_policy
           tests.python.test_intelligence tests.python.test_intelligence_api
+          tests.python.test_anomaly tests.python.test_monitor
           tests.python.test_stream_bus tests.python.test_statement_check
           tests.python.test_live_stream tests.python.test_derivatives_api
           tests.python.test_risk_api tests.python.test_risk_store tests.python.test_risk_engine
@@ -98,6 +99,8 @@ jobs:
           tests.python.test_daily_close tests.python.test_cases tests.python.test_close_integration
           tests.python.test_trade_store tests.python.test_trade_api
           tests.python.test_servicing_api tests.python.test_servicing_store tests.python.test_nav_store
+      - name: Check incremental surveillance against a full paper replay
+        run: python -B -m edgedesk.diagnostics.check_surveillance
       - name: Recover the exchange after a committed trade loses its acknowledgement
         run: python -B -m edgedesk.diagnostics.check_exchange
       - name: Resume a paper parent after a crash on the second committed slice
@@ -120,6 +123,7 @@ jobs:
           tests.python.test_algorithms.AlgorithmTests
           tests.python.test_routing.RoutingTests
           tests.python.test_intelligence_api.IntelligenceTests
+          tests.python.test_monitor.MonitorTests
           tests.python.test_replay_store tests.python.test_experiment_jobs.ExperimentStoreTests
           tests.python.test_posttrade_api.PostTradeStoreTests tests.python.test_identity.IdentityStoreTests
           tests.python.test_approvals.ApprovalStoreTests tests.python.test_outbox.OutboxStoreTests

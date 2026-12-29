@@ -4,6 +4,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta
 import os
 from pathlib import Path
+from threading import Event
 
 from alembic import command as migrations
 from alembic.config import Config
@@ -57,8 +58,13 @@ def transaction(engine, write=True):
             yield db
             db.commit()
         except BaseException:
+            db.info.pop("paper_changes", None)
             db.rollback()
             raise
+        else:
+            # Hints only. Consumers also check the durable SQL high water mark.
+            for changed in db.info.pop("paper_changes", ()):
+                changed.set()
 
 
 def fresh(stamp, when):
@@ -98,6 +104,7 @@ class PaperStore:
         self.scanner = source != "demo"
         self.clock = clock
         self.cash = cash
+        self.changed = Event()
         self.dialect = engine.dialect.name
 
     def start(self):
@@ -129,6 +136,7 @@ class PaperStore:
             db.execute(self.postings.insert(), [dict(row, account=self.source, revision=revision)
                                                 for row in entries])
         financial_events.paper(db, self.source, revision, key, at, cmd, receipt, accepted, entries)
+        db.info.setdefault("paper_changes", set()).add(self.changed)
 
     def _row(self, db, locked):
         stmt = select(self.accounts).where(self.accounts.c.account == self.source)

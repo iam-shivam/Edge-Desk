@@ -326,7 +326,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 await run_in_threadpool(dispatcher.stop)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.16", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.17", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.team = team
     app.state.daily_close = daily
@@ -562,7 +562,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     def stream_snapshot():
         return stream.frame()
 
-    async def socket_authorized(ws):
+    async def socket_authorized(ws, roles=access.BOOK):
         host = ws.headers.get("host","").lower()
         if (not local_host(host) or ws.headers.get("origin") != "http://" + host
                 or ws.headers.get("sec-fetch-site") not in (None, "same-origin", "none")
@@ -572,7 +572,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             return True
         try:
             principal = await run_in_threadpool(identity.authenticate, identity_api.access_cookie(ws))
-            return principal is not None and principal["role"] in access.BOOK
+            return principal is not None and principal["role"] in roles
         except SQLAlchemyError:
             return False
 
@@ -643,6 +643,32 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     @app.websocket("/ws/v1/routing")
     async def venue_stream(ws: WebSocket):
         await book_socket(ws, exchange.hub, incremental=False)
+
+    @app.websocket("/ws/v1/surveillance")
+    async def surveillance_socket(ws: WebSocket):
+        """Coalesced change notifications. Evidence stays behind the scoped HTTP API."""
+        if not await socket_authorized(ws, access.MONITOR):
+            return await ws.close(code=1008)
+        await ws.accept()
+        last, heartbeat = None, 0
+        try:
+            while not intelligence.stop.is_set():
+                version = intelligence.monitor.sequence
+                now = asyncio.get_running_loop().time()
+                if last != version or now >= heartbeat:
+                    if not await socket_authorized(ws, access.MONITOR):
+                        return await ws.close(code=1008)
+                    await asyncio.wait_for(ws.send_json(dict(sequence=version, changed=last!=version)), 5)
+                    last, heartbeat = version, now+5
+                try:
+                    msg = await asyncio.wait_for(ws.receive(), timeout=.2)
+                except asyncio.TimeoutError:
+                    continue
+                if msg["type"] != "websocket.disconnect":
+                    await ws.close(code=1008)
+                return
+        except (WebSocketDisconnect, OSError, asyncio.TimeoutError):
+            return
 
     @app.websocket("/ws/v1/stream")
     async def stream_socket(ws: WebSocket):

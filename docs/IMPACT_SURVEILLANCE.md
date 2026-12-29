@@ -1,5 +1,7 @@
 # Market impact and trade surveillance
 
+The [real-time surveillance extension](REALTIME_SURVEILLANCE.md) adds checkpointed replay, an independent listener, an order-size rule and a local Isolation Forest. The original rules below show the default thresholds. Anomaly lab shows active settings.
+
 Run **PaperDesk.cmd** with the demo source. The default local SQLite setup works without Docker, Redis, a broker login or an external market feed. Team Desk supports the same workflow with role checks. If you already use PostgreSQL, keep the existing configuration. Back up the paper database before the first startup. Alembic migration 0018 adds four tables and keeps existing exchange events intact.
 
 Alternatively, from a Python environment at the repository root run
@@ -70,7 +72,7 @@ Paths below use the `/api/v1/paper` prefix. Session requests use the existing wo
 | GET /surveillance | Admin, risk, auditor | Counts and 25 cases. Optional `status` and `offset` |
 | POST /surveillance/review | Admin, risk | Apply `case_id`, `version`, `status` and `note` |
 
-Book roles include admin, risk, trader and auditor. The heatmap shares the existing `/ws/v1/routing` feed. No new API key scopes were granted. The worker runs inside the paper service. Each account permits four queued or running jobs, 10–250 paths per run and 2–12 intervals. SQL leases expire after 120 seconds, with up to three claims and fencing against late results. A calculation exception marks a run failed. Restarting the service recovers queued and expired work. A slow experiment may delay surveillance on that account. Scans rebuild from full history when the revision changes, which favors auditability over throughput for personal paper accounts.
+Book roles include admin, risk, trader and auditor. The heatmap shares the existing `/ws/v1/routing` feed. No new API key scopes were granted. Each account permits four queued or running jobs, 10–250 paths per run and 2–12 intervals. SQL leases expire after 120 seconds, with up to three claims and fencing against late results. A calculation exception marks a run failed. Restarting the service recovers queued and expired work. The surveillance worker runs independently of these experiments and resumes from its last verified checkpoint.
 
 ## Verification
 

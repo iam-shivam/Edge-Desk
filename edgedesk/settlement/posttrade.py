@@ -33,20 +33,26 @@ def due(day, holidays):
     return day.isoformat()
 
 
-def replay(row, events, postings, execute):
+def replay(row, events, postings, execute, *, checkpoint=None):
     """Recover individual partial fills from the authenticated account scope.
 
     A depth order can hit several makers at different prices. A sale may have
     two cash/inventory postings, so a posting is not itself a fill.
     """
-    if not events or events[0]["revision"] != 0:
-        raise ValueError("Missing paper account opening event.")
-    state = paper_seed.initialize(events[0]["command"], events[0]["at"])
-    entries = [dict(p, revision=0) for p in state["journal"]]
+    if checkpoint is None:
+        if not events or events[0]["revision"] != 0:
+            raise ValueError("Missing paper account opening event.")
+        state = paper_seed.initialize(events[0]["command"], events[0]["at"])
+        entries = [dict(p, revision=0) for p in state["journal"]]
+        start, events = 1, events[1:]
+    else:
+        # Caller supplies a verified, disposable copy and only the new SQL rows.
+        state, entries = checkpoint["snapshot"], []
+        start = checkpoint["revision"] + 1
     fills, errors = [], []
-    if len(events) != row["revision"] + 1:
+    if len(events) != row["revision"] - start + 1:
         errors.append("Paper event count differs from account revision.")
-    for rev, ev in enumerate(events[1:], 1):
+    for rev, ev in enumerate(events, start):
         old = state["orders"]
         n = len(state["journal"])
         # oms_core.apply replaces each order on a successful command.
@@ -96,7 +102,7 @@ def replay(row, events, postings, execute):
     if state != row["snapshot"]:
         errors.append("Paper holdings, cash or orders differ from the replayed account.")
     errors.extend(view["integrity"]["errors"])
-    audit = dict(decisions=len(events)-1, postings=len(postings), errors=errors, ok=not errors)
+    audit = dict(decisions=len(events), postings=len(postings), errors=errors, ok=not errors)
     return dict(fills=fills, initial=state["initial"], view=view, audit=audit, revision=row["revision"])
 
 

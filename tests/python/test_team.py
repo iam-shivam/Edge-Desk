@@ -128,6 +128,12 @@ class AccessTests(unittest.TestCase):
         self.login()
         self.add("trader")
         self.login("staff")
+        self.assertEqual(self.client.get(API+"paper/surveillance/model").status_code,403)
+        self.assertEqual(self.post("paper/surveillance/policy",{}).status_code,403)
+        with self.assertRaises(WebSocketDisconnect):
+            with self.client.websocket_connect("ws://127.0.0.1:8787/ws/v1/surveillance",
+                                               headers={"origin":URL}):
+                pass
         self.assertEqual(self.post("paper/order", dict(symbol="INFY", kind="MARKET",
                          qty=1, side="BUY")).status_code, 200)
         self.assertEqual(self.post("paper/halt", {"enabled":True}).status_code, 200)
@@ -135,6 +141,20 @@ class AccessTests(unittest.TestCase):
         self.assertTrue(self.book.read()["account"]["halted"])
         self.assertEqual(self.post("posttrade/audit", {}).status_code, 403)
         self.assertEqual(self.post("auth/users", {}).status_code, 403)
+
+    def test_surveillance_policy_needs_different_checker(self):
+        self.login()
+        self.add("risk")
+        path = "paper/surveillance/policy"
+        cfg = dict(rejections=6, cutoff=61, volume_multiple=4, fast_seconds=9)
+        p = dict(op="propose", config=cfg, version=1, note="Review synthetic replay")
+        self.assertEqual(self.post(path,p).status_code,200)
+        decision = dict(op="approve", version=2, note="Reviewed both thresholds")
+        self.assertEqual(self.post(path,decision).status_code,409)
+        self.login("staff")
+        self.assertEqual(self.post(path,decision).status_code,200)
+        active = self.client.get(API+"paper/surveillance/model").json()["active"]
+        self.assertEqual((active["maker"],active["checker"]), ("owner","staff"))
 
     def test_analyst_receives_market_data_only(self):
         self.login()

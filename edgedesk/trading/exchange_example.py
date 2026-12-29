@@ -2,7 +2,7 @@
 from edgedesk.settlement import charges, posttrade
 from edgedesk.trading import oms_core, paper_seed, execution_quality, parent_costs, slicing, routing
 from edgedesk.trading.matching import OrderBook
-from edgedesk.trading import impact, impact_lab, surveillance
+from edgedesk.trading import anomaly, impact, impact_lab, surveillance
 
 
 def example():
@@ -112,7 +112,22 @@ def intelligence(frame):
                            accepted=i<7, revision=i))
         if i < 7:
             fills.append(dict(id=f"{i}-{i}-1", qty=qty, order_id=i, revision=i, symbol=frame["symbol"]))
-    cases = [dict(item, history=[]) for item in surveillance.detect(events, fills)]
-    return dict(lab=dict(items=[{k:run[k] for k in ("id","at","status","config")}], run=run),
-                inbox=dict(items=cases[::-1], counts={"OPEN":len(cases)}, rules=surveillance.RULES,
-                           revision=7, through=7, transitions=surveillance.TRANSITIONS, offset=0))
+    # A quiet baseline, a concentrated burst, then an attempted self-cross.
+    for i in range(8, 56):
+        sym = ("INFY", "RELIANCE", "TCS")[i%3] if i<42 else "INFY"
+        cmd = dict(action="order", symbol=sym, side="BUY" if i%4<2 else "SELL",
+                   qty=1 + i*7%11, kind="MARKET")
+        accepted = i<46 or i%3==0
+        receipt = dict(order_id=i if accepted else None, message="Submitted" if accepted else "Limit exceeded")
+        elapsed = i*26000 if i<42 else 42*26000+(i-42)*1200
+        events.append(dict(command=cmd, receipt=receipt, at=routing.after(frame["at"], elapsed),
+                           accepted=accepted, revision=i))
+    events.append(dict(events[6], at=routing.after(frame["at"], 1300000), revision=56))
+    windows = {}
+    cases = [dict(item, history=[]) for item in surveillance.detect(events, fills, state=windows)]
+    model = dict(through=56, revision=56, worker=False, history=[], metrics={},
+                 active=dict(version=1, config=anomaly.DEFAULTS, effective=1),
+                 settings=anomaly.summary(windows["profile"], anomaly.DEFAULTS["cutoff"]))
+    return dict(model=model, lab=dict(items=[{k:run[k] for k in ("id","at","status","config")}], run=run),
+                inbox=dict(items=cases[::-1], counts={"OPEN":len(cases)}, rules=surveillance.rules_for(anomaly.DEFAULTS),
+                           revision=56, through=56, transitions=surveillance.TRANSITIONS, offset=0))

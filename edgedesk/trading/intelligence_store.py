@@ -7,8 +7,8 @@ from uuid import uuid4
 
 from sqlalchemy import MetaData, Table, func, select
 
-from edgedesk.settlement import posttrade
-from edgedesk.trading import impact_lab, paper_store, surveillance
+from edgedesk.trading import impact_lab, surveillance
+from edgedesk.trading.surveillance_engine import Monitor, active
 from edgedesk.trading.paper_store import Conflict, transaction
 
 log = logging.getLogger("uvicorn.error")
@@ -23,6 +23,8 @@ class Intelligence:
         self.stop = Event()
         self.wake = Event()
         self.thread = None
+        self.monitor = Monitor(self)
+        self.listener = None
         self.error = None
 
     def start(self):
@@ -32,25 +34,41 @@ class Intelligence:
                 Table("edge_" + name, metadata, autoload_with=db, resolve_fks=False)
                 for name in ("impact_runs", "surveillance_cases", "surveillance_actions",
                              "surveillance_scans")]
+        self.monitor.start()
         self.stop.clear()
+        self.listener = Thread(target=self._listen, name="paper-surveillance", daemon=True)
+        self.listener.start()
         self.thread = Thread(target=self._worker, name="paper-intelligence", daemon=True)
         self.thread.start()
 
     def close(self):
         self.stop.set()
         self.wake.set()
+        self.book.changed.set()
+        if self.listener:
+            self.listener.join()
         if self.thread:
             self.thread.join()
 
-    def _worker(self):
+    def _listen(self):
         while not self.stop.is_set():
-            self.wake.clear()
+            self.book.changed.clear()
+            previous = self.error
             try:
                 self.scan()
                 self.error = None
             except Exception:
                 self.error = "Scan incomplete. Check account reconciliation and database availability."
-                log.exception("Paper surveillance scan deferred")
+                if not previous:
+                    log.exception("Paper surveillance scan deferred")
+            if previous != self.error:
+                self.monitor.notify()
+            if not self.stop.is_set():
+                self.book.changed.wait(1)
+
+    def _worker(self):
+        while not self.stop.is_set():
+            self.wake.clear()
             try:
                 if not self.stop.is_set() and self.work():
                     continue
@@ -139,38 +157,7 @@ class Intelligence:
         return True
 
     def scan(self):
-        s, b = self.scans, self.book
-        with transaction(self.engine, False) as db:
-            if b.dialect == "postgresql":
-                db.execution_options(isolation_level="REPEATABLE READ")
-            scanned = db.execute(self.read(s)).mappings().first()
-            revision = db.scalar(select(b.accounts.c.revision).where(self.scope(b.accounts)))
-            if scanned and scanned["revision"] == revision and scanned["version"] == surveillance.VERSION:
-                return
-            row = b._row(db, False)
-            events = db.execute(self.read(b.events).order_by(b.events.c.revision)).mappings().all()
-            postings = db.execute(self.read(b.postings).order_by(b.postings.c.id)).mappings().all()
-        # Replay and detector CPU work must never run under the OMS write lock.
-        paper = posttrade.replay(row, events, postings,
-            lambda state, cmd, at: paper_store.execute(state, cmd, at, b.scanner))
-        if not paper["audit"]["ok"]:
-            raise ValueError("Paper account failed verification.")
-        alerts = surveillance.detect(events, paper["fills"])
-        with transaction(self.engine) as db:
-            b._row(db, True)
-            current = db.execute(self.read(s)).mappings().first()
-            if current and current["version"] == surveillance.VERSION and current["revision"] >= revision:
-                return
-            if alerts:
-                known = set(db.scalars(select(self.cases.c.id).where(self.scope(self.cases))))
-                new = [dict(alert, account=self.account) for alert in alerts if alert["id"] not in known]
-                if new:
-                    db.execute(self.cases.insert(), new)
-            values = dict(revision=revision, at=b.clock().isoformat(), version=surveillance.VERSION)
-            if current:
-                db.execute(s.update().where(self.scope(s)).values(**values))
-            else:
-                db.execute(s.insert().values(account=self.account, **values))
+        return self.monitor.scan()
 
     def inbox(self, status=None, offset=0):
         t, a = self.cases, self.actions
@@ -178,6 +165,7 @@ class Intelligence:
             if self.book.dialect == "postgresql":
                 db.execution_options(isolation_level="REPEATABLE READ")
             scan = db.execute(self.read(self.scans)).mappings().first()
+            policy = active(self.monitor._policies(db))
             counts = dict(db.execute(select(t.c.status, func.count()).where(
                 self.scope(t)).group_by(t.c.status)).all())
             q = self.read(t)
@@ -196,7 +184,8 @@ class Intelligence:
             revision = db.scalar(select(self.book.accounts.c.revision).where(self.scope(self.book.accounts)))
         return dict(items=list(items.values()), counts=counts, revision=revision, offset=offset,
                     through=scan["revision"] if scan else None, at=scan["at"] if scan else None,
-                    error=self.error, rules=surveillance.RULES, transitions=surveillance.TRANSITIONS)
+                    error=self.error, rules=surveillance.rules_for(policy["config"]),
+                    transitions=surveillance.TRANSITIONS)
 
     def review(self, cmd, key, actor):
         t, a = self.cases, self.actions
@@ -221,4 +210,5 @@ class Intelligence:
                                         at=self.book.clock().isoformat(), **change))
             db.execute(t.update().where(self.scope(t), t.c.id == case["id"]).values(
                 version=change["version"], status=cmd["status"]))
-            return dict(replayed=False, version=change["version"])
+        self.monitor.notify()
+        return dict(replayed=False, version=change["version"])

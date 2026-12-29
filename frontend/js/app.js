@@ -10,15 +10,15 @@ tabs.push('Workspaces','API keys','Usage & limits','Daily close','Reconciliation
 tabs.push('Corporate actions','Portfolio NAV','Market depth')
 tabs.push('Exchange recovery','Execution quality')
 tabs.push('Algo execution','Execution benchmarks','Smart routing')
-tabs.push('Liquidity lab','Trade surveillance')
+tabs.push('Liquidity lab','Trade surveillance','Anomaly lab')
 const deskRoutes=['paper','stream','derivatives','risk','replay','backtest','experiments','settlement','audit','access','approvals','events','recovery','health','workspaces','keys','usage','daily-close','cases','trades','corporate-actions','nav','depth']
 deskRoutes.push('exchange-recovery','execution-quality')
 deskRoutes.push('algorithms','execution-benchmark','routing')
-deskRoutes.push('liquidity','surveillance')
+deskRoutes.push('liquidity','surveillance','anomalies')
 function visibleTab(i){
  if(!accessDesk.team())return true
  if(!accessDesk.user()||[6,7,9,11].includes(i))return false
- if([25,26,27,43].includes(i))return accessDesk.can('monitor')
+ if([25,26,27,43,44].includes(i))return accessDesk.can('monitor')
  if(i===42)return accessDesk.can('book')
  if([14,15,17,21,22,24,31,32,33,34,35,36,37,38,39,40,41].includes(i))return accessDesk.can('book')
  if([18,19].includes(i))return accessDesk.can('research')
@@ -378,6 +378,7 @@ function render(){
  if(tab!==39&&tab!==40)algorithmDesk.stop()
  if(tab!==41)routingDesk.stop()
  if(tab!==42&&tab!==43)intelligenceDesk.stop()
+ if(tab!==44)anomalyDesk.stop()
  const rows=tab===12&&arr(D.histories).length?arr(D.histories):arr(D.data)
  if(rows.length&&!rows.some(([s])=>s===sym))sym=rows[0][0]
  const d=D.data?.[sym]
@@ -409,7 +410,7 @@ function render(){
   platformDesk.view,platformDesk.view,platformDesk.view,
   closeDesk.view,closeDesk.view,tradeDesk.view,servicingDesk.view,servicingDesk.view,depthDesk.view,
   executionDesk.view,executionDesk.view,algorithmDesk.view,algorithmDesk.view,routingDesk.view,
-  intelligenceDesk.view,intelligenceDesk.view][tab]
+  intelligenceDesk.view,intelligenceDesk.view,anomalyDesk.view][tab]
  $('area').innerHTML=!d&&[1,5].includes(tab)?notice('No five-minute bars available.'+(visibleTab(9)?' Check Connections.':'')):fn(d)
  streamActive(tab===15)
  if(tab===17)riskDesk.refresh()
@@ -427,6 +428,7 @@ function render(){
  if(tab===39||tab===40)algorithmDesk.start()
  if(tab===41)routingDesk.start()
  if(tab===42||tab===43)intelligenceDesk.start()
+ if(tab===44)anomalyDesk.start()
  document.querySelectorAll('.scroll,.chart').forEach((x,i)=>{if(positions[i]){x.scrollTop=positions[i][0];x.scrollLeft=positions[i][1]}})
 }
 document.addEventListener('click',e=>{

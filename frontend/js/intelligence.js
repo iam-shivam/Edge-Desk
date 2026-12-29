@@ -16,8 +16,10 @@ const intelligenceDesk=(()=>{
  const root=()=>$('ops-'+tab),active=g=>g===gen&&[42,43].includes(tab)&&root()?.isConnected
  const view=()=>`<div id="ops-${tab}" class="xr rt intel" role="region">Opening paper data…</div>`
  let gen=0,symbol='RELIANCE',csrf,ws,timer,watch,historyGen=0,run,trace='TWAP',busy=false
- let filter='',offset=0,selected,inbox,scanGen=0
+ let filter='',offset=0,selected,inbox,scanGen=0,unsubscribe,fetching=false,rerun=false
  function stop(){
+  unsubscribe?.();unsubscribe=null
+  fetching=false;rerun=false
   gen++;historyGen++;scanGen++
   clearTimeout(timer);clearTimeout(watch);ws?.close();ws=null;busy=false;run=null;inbox=null
  }
@@ -164,7 +166,7 @@ const intelligenceDesk=(()=>{
  }
  function surveillance(){
   root().innerHTML=`<div class="row xr-top"><div class="actions"><i>${live()?'PAPER ACCOUNT':'TRAINING EXAMPLE'}</i>
-   <small id="iq-checkpoint"></small></div><div class="actions">${nav(42,'Liquidity lab')}${nav(41,'Smart routing')}
+   <small id="iq-checkpoint"></small><small id="iq-live"></small></div><div class="actions">${nav(44,'Anomaly lab')}${nav(42,'Liquidity lab')}${nav(41,'Smart routing')}
    ${live()?'<button id="iq-refresh">Refresh</button>':''}</div></div>
    <div id="iq-error" role="alert"></div><div id="iq-stats"></div>
    <div class="iq-cases"><section><div class="row"><h2>Review queue</h2>
@@ -185,7 +187,8 @@ const intelligenceDesk=(()=>{
   const a=item.evidence,steps=inbox.transitions[item.status]
   const controls=live()&&accessDesk.can('risk')&&steps.length
   pane.innerHTML=`<div class="row"><h2>${esc(a.label)}</h2>${badge(labels[item.status])}</div>
-   <p>${esc(a.reason)}</p><small>${esc(item.symbol)} · ${esc(item.id)} · Rule v${a.model} · ${when(item.at)} IST</small>
+   <p>${esc(a.reason)}</p><small>${esc(item.symbol)} · ${esc(item.id)} · Policy v${a.policy||1} · ${when(item.at)} IST</small>
+   ${a.explanation?anomalyDesk.explain(a.explanation):''}
    <div class="iq-facts">${Object.entries(a.facts).map(([k,v])=>`<span>${esc(k)} <b>${esc(v)}</b></span>`).join('')}</div>
    ${table(['Revision','Time IST','Order or fills','Side','Shares','Price','Cancelled'],a.events.map(r=>[
     '#'+r.revision,when(r.at),esc(r.fills?.join(', ')||(r.order_id?'#'+r.order_id:'—')),esc(r.side||'—'),n(r.qty),cash(r.price),
@@ -232,6 +235,8 @@ const intelligenceDesk=(()=>{
   finally{if(active(g)){busy=false;form.querySelector('button').disabled=false}}
  }
  async function refresh(poll=false){
+  if(poll&&fetching){rerun=true;return}
+  fetching=true
   clearTimeout(timer)
   const g=gen,q=++scanGen
   try{
@@ -251,7 +256,13 @@ const intelligenceDesk=(()=>{
    if(!data.error)error('')
    renderInbox(data)
   }catch(e){if(active(g)&&q===scanGen)error(e.message)}
-  finally{if(active(g)&&q===scanGen&&live())timer=setTimeout(()=>refresh(true),4500)}
+  finally{
+   if(active(g)&&q===scanGen){
+    fetching=false
+    if(live())timer=setTimeout(()=>refresh(true),rerun?100:4500)
+    rerun=false
+   }
+  }
  }
  async function start(){
   stop()
@@ -266,7 +277,11 @@ const intelligenceDesk=(()=>{
    if(b.dataset.page){offset+=Number(b.dataset.page);selected=null;refresh()}
   }
   try{
-   if(tab===43){selected=null;filter='';offset=0;surveillance();await refresh();return}
+   if(tab===43){
+    selected=null;filter='';offset=0;surveillance();await refresh()
+    if(active(g)&&live())unsubscribe=anomalyDesk.listen(()=>refresh(true),'iq-live')
+    return
+   }
    const data=live()?await request(base+'routing?symbol='+encodeURIComponent(symbol)):D.exchangeExample.routing
    if(!active(g))return
    lab(data)
