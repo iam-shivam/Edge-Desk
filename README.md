@@ -2,6 +2,10 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Liquidity and surveillance
+
+Start **PaperDesk.cmd** in demo mode. [Liquidity lab](http://127.0.0.1:8787/#liquidity) streams venue depth and compares five execution schedules on seeded market paths. [Trade surveillance](http://127.0.0.1:8787/#surveillance) flags paper activity for human review. Inspect evidence, record a decision and export the case. SQLite is the default. Docker is optional. See the [model assumptions and API](docs/IMPACT_SURVEILLANCE.md) or [offline sample](Sample.html#liquidity).
+
 ## Simulated exchange and market depth
 
 Open **PaperDesk.cmd** and choose [Market depth](http://127.0.0.1:8787/#depth). Place a paper limit order, watch its queue on the two-sided ladder and inspect each fill in the ledger and settlement report. The simulator shares the existing demo account and uses fictional liquidity. The WebSocket stream, matching engine and SQLite storage run locally without Docker or a broker login. See the [walkthrough, API and matching rules](docs/MARKET_DEPTH.md).

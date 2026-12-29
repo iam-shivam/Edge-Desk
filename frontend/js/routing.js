@@ -51,7 +51,7 @@ const routingDesk=(()=>{
    <label>Side<select name="side">${opt({BUY:'Buy',SELL:'Sell'},'BUY')}</select></label>
    ${ops.input('Shares','qty',Math.max(1,Math.min(12,Math.floor(f.max_order/(f.anchor+50)))),1,1000000)}
    ${ops.input('Limit ₹','limit',(Math.min(f.anchor+50,100000000)/100).toFixed(2),.01,1000000,.01)}
-   <label>Priority<select name="policy">${opt({COST:'Lowest cost',BALANCED:'Balanced',SPEED:'Fastest venue'},'COST')}</select></label>
+   <label>Priority<select name="policy">${opt({COST:'Lowest cost',BALANCED:'Balanced',SPEED:'Fastest venue',LIQUIDITY:'Liquidity aware'},'COST')}</select></label>
    </fieldset><div id="rt-budget"></div>
    ${live()?`<div class="actions"><button id="rt-preview" type="submit">Preview split</button>
     ${trade()?btn('send','Route paper order','xr-accent'):'<small>Read-only role</small>'}</div>`:''}
@@ -68,6 +68,9 @@ const routingDesk=(()=>{
  function showPreview(){
   const el=$('rt-preview-body')
   el.innerHTML=preview?`${allocation(preview)}${!preview.accepted?notice(esc(preview.message)):''}
+   ${preview.estimate?`<p>${n(preview.estimate.fill_pct,1)}% executable · ${preview.estimate.levels} levels ·
+   ${preview.estimate.arrival_bp==null?'No midpoint cost':n(preview.estimate.arrival_bp,3)+' bp versus mid'} ·
+   Model shift from rest ${preview.estimate.shift_paise} paise.</p>`:''}
    <p>Estimate includes venue fees. Submission checks the current books again.</p>`:
    '<p>Preview the allocation before sending a paper order. Each child respects the same price limit.</p>'
  }
@@ -213,6 +216,7 @@ const routingDesk=(()=>{
   if(b.dataset.tab==='36')depthDesk.select(symbol)
   if(b.dataset.tab==='38')executionDesk.select(symbol)
   if(b.dataset.tab==='39')algorithmDesk.select(symbol)
+  if(b.dataset.tab==='42')intelligenceDesk.select(symbol)
   const action=b.dataset.rt
   if(!action)return
   e.stopPropagation()
@@ -241,7 +245,7 @@ const routingDesk=(()=>{
   root().innerHTML=`<div class="row xr-top"><div class="actions">
     <select aria-label="Routing symbol" id="rt-symbol">${data.symbols.map(s=>ops.opt(s,s,s===symbol)).join('')}</select>
     <i id="rt-connection"></i><small id="rt-asof"></small></div>
-    <div class="actions">${ops.nav(36,'Market depth')}${ops.nav(39,'Algo execution')}${ops.nav(38,'Execution quality')}</div></div>
+    <div class="actions">${ops.nav(36,'Market depth')}${ops.nav(39,'Algo execution')}${ops.nav(38,'Execution quality')}${ops.nav(42,'Liquidity lab')}</div></div>
     <div class="rt-grid">${frame.venues.map(header).join('')}</div>
     <div class="rt-layout"><section><div class="row"><h2>Consolidated depth</h2><small id="rt-spread"></small></div>
     <div id="rt-depth"></div><small>Fictional venues · Open price levels only · Shares at each price</small></section>

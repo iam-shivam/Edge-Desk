@@ -11,7 +11,7 @@ from time import perf_counter
 
 from sqlalchemy import BigInteger, JSON, String, column, func, select, table
 
-from edgedesk.trading import oms_core, routing
+from edgedesk.trading import impact, oms_core, routing
 from edgedesk.trading.matching import OrderBook
 
 INTERVAL = 30
@@ -90,8 +90,12 @@ def reduce_event(before, event):
     tape = [dict(t, at=event["at"]) for t in reversed(body["prints"])]
     if old.get("anchor") == market["anchor"]:
         tape.extend(before["tape"])
-    return dict(market=market, orders=body.get("orders", before.get("orders", [])),
-                step=body["step"], tape=tape[:16])
+    result = dict(market=market, orders=body.get("orders", before.get("orders", [])),
+                  step=body["step"], tape=tape[:16])
+    # Never add defaults to legacy projections. Their exact hashes are durable.
+    if "impact" in body:
+        result["impact"] = body["impact"]
+    return result
 
 
 @dataclass(frozen=True)
@@ -106,7 +110,7 @@ def public_frame(state, event):
     return dict(seq=event["seq"], at=event["at"], kind=event["kind"], revision=event["revision"],
                 anchor=book.anchor, bids=book.depth("BUY"), asks=book.depth("SELL"),
                 orders=state["orders"], tape=state["tape"], prints=event["body"]["prints"],
-                order_id=event["body"]["order_id"])
+                order_id=event["body"]["order_id"], impact=state.get("impact", {}))
 
 
 def check_event(event):
@@ -237,10 +241,16 @@ class ExchangeJournal:
         return cached
 
     def append(self, db, symbol, cursor, *, kind, at, revision, market, orders,
-               step, trades=(), side=None, order_id=None, cancelled=()):
+               step, trades=(), side=None, order_id=None, cancelled=(), response=None):
         seq = cursor.seq + 1
         before = cursor.state if cursor.seq else {}
         body = changes(before, market, orders, step, trades, side, order_id)
+        if symbol.startswith("@"):
+            if response is None:
+                response = before.get("impact", {}) if kind != "TICK" else {}
+                if kind == "ORDER":
+                    response = impact.pending(response, side, sum(t["qty"] for t in trades))
+            body["impact"] = response
         if cancelled:
             body["cancelled"] = cancelled
         event = dict(account=self.source, symbol=symbol, seq=seq, at=at, revision=revision,

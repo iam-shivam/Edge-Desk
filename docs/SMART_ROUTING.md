@@ -11,6 +11,8 @@ python -B paper_api.py --source demo
 
 SQLite is the default. Existing PostgreSQL workspaces can use the same service. Back up a paper workspace before upgrading. This change reuses migration 0017, the financial journal and the transactional outbox. Once a workspace contains routed orders, replay it with code that understands these new events.
 
+The [liquidity and surveillance extension](IMPACT_SURVEILLANCE.md) adds migration 0018, a fourth **Liquidity aware** priority, preview cost against midpoint, and a journaled response to paper fills. Each venue now replenishes gradually after a trade. The liquidity tab shares this feed.
+
 ## Try the simulator
 
 1. Select RELIANCE, Buy, 12 shares and Lowest cost. Use the suggested limit or edit it. **Preview split** checks the complete order against account limits and shows estimated fills and venue fees. Changing an input clears the preview.

@@ -6,6 +6,7 @@ prefix is outside the public symbol alphabet. Prices and fees are in paise.
 from collections import defaultdict
 from datetime import datetime, timedelta
 
+from edgedesk.trading import impact
 from edgedesk.trading.matching import OrderBook
 
 VENUES = {
@@ -14,7 +15,7 @@ VENUES = {
     "C": dict(tick=1, fee_ppm=64, latency_ms=375, fill_pct=97),
 }
 MODES = ("OPEN", "OFFLINE", "STALE", "ACK_LOSS")
-POLICIES = ("COST", "BALANCED", "SPEED")
+POLICIES = ("COST", "BALANCED", "SPEED", "LIQUIDITY")
 LIVE = {"OPEN", "PARTIAL"}
 MAX_AGE = 5000
 
@@ -93,6 +94,7 @@ def plan(cmd, venues, excluded=()):
             skipped[name] = v["status"] if not v["eligible"] else "Already attempted"
             continue
         inside = False
+        scarcity = impact.penalty(v, cmd["side"], cmd["qty"]) if policy == "LIQUIDITY" else 0
         for level in v["asks" if buy else "bids"]:
             px = level["price"]
             if sign*(px-cmd["price"]) > 0:
@@ -102,7 +104,7 @@ def plan(cmd, venues, excluded=()):
             cost = px * (sign*1_000_000 + v["fee_ppm"])
             risk = v["latency_ms"]*10_000 + (100-v["fill_pct"])*500_000
             rank = (v["latency_ms"] if policy == "SPEED" else 0,
-                    cost + (risk if policy == "BALANCED" else 0), -v["fill_pct"],
+                    cost + (risk if policy == "BALANCED" else scarcity), -v["fill_pct"],
                     v["latency_ms"], name)
             candidates.append((rank,px,level["qty"],v))
         if not inside:

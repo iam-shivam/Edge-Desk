@@ -65,6 +65,7 @@ class AccessTests(unittest.TestCase):
         socket = "ws://127.0.0.1:8787/ws/v1/depth?symbol=INFY"
         self.assertEqual(self.client.get(path).status_code, 401)
         self.assertEqual(self.client.get(API+"paper/routing?symbol=INFY").status_code,401)
+        self.assertEqual(self.client.get(API+"paper/surveillance").status_code,401)
         self.assertEqual(self.client.get(API+"paper/recovery?symbol=INFY").status_code, 401)
         with self.assertRaises(WebSocketDisconnect):
             with self.client.websocket_connect(socket, headers={"origin":URL}):
@@ -82,6 +83,10 @@ class AccessTests(unittest.TestCase):
         self.assertEqual(self.client.get(API+"paper/routing?symbol=INFY").status_code,200)
         self.assertEqual(self.post("paper/routing",{}).status_code,403)
         self.assertEqual(self.post("paper/routing/mode",{}).status_code,403)
+        self.assertEqual(self.client.get(API+"paper/surveillance").status_code,200)
+        self.assertEqual(self.client.get(API+"paper/liquidity?symbol=INFY").status_code,200)
+        self.assertEqual(self.post("paper/liquidity",{}).status_code,403)
+        self.assertEqual(self.post("paper/surveillance/review",{}).status_code,403)
         self.assertEqual(self.client.get(API+"paper/algorithms?symbol=INFY").status_code, 200)
         self.assertEqual(self.client.get(API+"paper/recovery?symbol=INFY").status_code, 200)
         self.assertEqual(self.client.get(API+"paper/execution-quality?symbol=INFY").status_code, 200)

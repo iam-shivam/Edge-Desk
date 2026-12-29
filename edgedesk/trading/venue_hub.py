@@ -5,7 +5,7 @@ import logging
 
 from sqlalchemy import select
 
-from edgedesk.trading import oms_core, routing, slicing
+from edgedesk.trading import impact, oms_core, routing, slicing
 from edgedesk.trading.exchange_journal import HistoryError, check_event
 from edgedesk.trading.paper_store import transaction
 
@@ -55,8 +55,10 @@ class VenueHub:
                                                             event.c.seq == current.seq))
                 if not stamp:
                     raise HistoryError("Venue quote has no committed time.")
-            result.append(routing.quote(name, current.state["market"], current.seq,
-                                        modes.get(key,"OPEN"), stamp, now))
+            venue = routing.quote(name, current.state["market"], current.seq,
+                                  modes.get(key,"OPEN"), stamp, now)
+            venue.update(impact=current.state.get("impact", {}), liquidity=impact.metrics(venue))
+            result.append(venue)
         return result
 
     def _frame(self, db, row, symbol):
@@ -64,7 +66,8 @@ class VenueHub:
         view = oms_core.view(row["snapshot"])
         routes = [p for p in view["orders"] if p.get("venue") == "route" and p["symbol"] == symbol]
         shares = next((p["available"] for p in view["positions"] if p["symbol"] == symbol), 0)
-        return dict(symbol=symbol, venues=venues, book=routing.consolidated(venues),
+        book = routing.consolidated(venues)
+        return dict(symbol=symbol, venues=venues, book=book, liquidity=impact.metrics(book),
                     routes=[p for i,p in enumerate(routes) if i < 20 or routing.needs_work(p)],
                     anchor=view["quotes"][symbol]["price"], revision=row["revision"],
                     available=view["summary"]["available"], max_order=view["limits"]["max_order"],
@@ -106,6 +109,7 @@ class VenueHub:
                                               preview=key is None)
                 if key is None:
                     return dict(observed["decision"], accepted=result["accepted"],
+                                estimate=impact.estimate(observed["decision"], cmd["side"]),
                                 message=result["receipt"]["message"], simulated=True)
                 frame = self._frame(db, self.store._row(db, False), symbol)
             self._publish(frame)
@@ -114,19 +118,27 @@ class VenueHub:
     def _refresh(self, db, row, symbol):
         journal = self.store.depth
         snapshot = row["snapshot"]
+        active = {}
+        net = 0
         for name in routing.VENUES:
             key = routing.stream(symbol, name)
             if snapshot.get("venue_modes",{}).get(key) in ("STALE","OFFLINE"):
                 continue
             current = journal.current(db, key, snapshot)
+            state = current.state.get("impact", {})
+            net += state.get("BUY", 0) - state.get("SELL", 0)
+            active[name] = (key, current, state)
+        for name, (key, current, state) in active.items():
             step = current.state["step"]+1
             market = current.state["market"]
             book = routing.ladder(market["anchor"], name, step, market["sequence"])
+            response = impact.evolve(state, net)
+            book = impact.reshape(book, response, routing.VENUES[name]["tick"])
             side = "BUY" if (step+ord(name)) % 2 else "SELL"
             _, _, prints = book.submit(side, 1+step%2)
             journal.append(db, key, current, kind="FLOW", at=self.store.clock().isoformat(),
                            revision=row["revision"], market=book.external(), orders=[], step=step,
-                           trades=prints, side=side)
+                           trades=prints, side=side, response=response)
 
     def _update(self, db, parent, op, suffix, **extra):
         result = self.store.submit_in(db, f"route:{parent['id']}:{suffix}",

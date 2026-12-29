@@ -18,7 +18,7 @@ class Ticket(Input):
     side: Literal["BUY","SELL"]
     qty: int = Field(ge=1, le=1_000_000)
     price: int = Field(ge=1, le=100_000_000)
-    policy: Literal["COST","BALANCED","SPEED"] = "BALANCED"
+    policy: Literal["COST","BALANCED","SPEED","LIQUIDITY"] = "BALANCED"
 
 
 class VenueMode(Input):

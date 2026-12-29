@@ -46,7 +46,8 @@ from edgedesk.risk.risk_store import RiskStore, RiskWorker
 from edgedesk.settlement import statement_check
 from edgedesk.streaming.live_stream import LiveStream
 from edgedesk.trading.exchange import Exchange, delta
-from edgedesk.trading import algorithm_api, exchange_api, routing_api
+from edgedesk.trading import algorithm_api, exchange_api, routing_api, intelligence_api
+from edgedesk.trading.intelligence_store import Intelligence
 from edgedesk.trading.exchange_journal import HistoryError
 from edgedesk.trading.paper_seed import paise
 from edgedesk.trading.paper_store import Conflict, PaperStore, database_engine, fresh
@@ -216,6 +217,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     stop = threading.Event()
     stream = LiveStream(store, bus=bus)
     exchange = Exchange(store)
+    intelligence = Intelligence(exchange.hub)
     if _hub is not None:
         stream.direct = False  # Only the home instance connects to a broker.
         stream.shared_quotes = True
@@ -286,6 +288,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 supervisor.start()
             stream.start(enable_feeds=run_dashboard)
             await run_in_threadpool(exchange.start)
+            await run_in_threadpool(intelligence.start)
             if run_dashboard and _hub is None:
                 args = terminal.parse(["--source", source])
                 if team:
@@ -303,6 +306,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             yield
         finally:
             stop.set()
+            await run_in_threadpool(intelligence.close)
             await run_in_threadpool(exchange.close)
             await run_in_threadpool(trade_worker.stop)
             if _hub is None:
@@ -322,7 +326,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 await run_in_threadpool(dispatcher.stop)
             store.engine.dispose()
 
-    app = FastAPI(title="Edge Desk | Paper trading", version="1.15", lifespan=lifespan,
+    app = FastAPI(title="Edge Desk | Paper trading", version="1.16", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.team = team
     app.state.daily_close = daily
@@ -355,6 +359,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     app.include_router(exchange_api.router(exchange, trades, token))
     app.include_router(algorithm_api.router(exchange, trades, token))
     app.include_router(routing_api.router(exchange.hub, trades, token))
+    app.state.intelligence = intelligence
+    app.include_router(intelligence_api.router(intelligence, token))
     app.state.risks = risks
     app.state.risk_worker = risk_worker
     app.include_router(risk_api.router(store, risks, risk_worker, token))

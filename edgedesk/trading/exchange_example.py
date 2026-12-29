@@ -2,6 +2,7 @@
 from edgedesk.settlement import charges, posttrade
 from edgedesk.trading import oms_core, paper_seed, execution_quality, parent_costs, slicing, routing
 from edgedesk.trading.matching import OrderBook
+from edgedesk.trading import impact, impact_lab, surveillance
 
 
 def example():
@@ -39,7 +40,9 @@ def example():
                            tape=tape, prints=rows, orders=[], anchor=anchor))
     paper = posttrade.replay(dict(snapshot=state,revision=len(events)-1),events,postings,oms_core.apply)
     quality = execution_quality.report(paper, events, symbol, charges.presets()["delivery"], 0, {})
-    return dict(algorithms=algorithms(symbol, anchor), routing=route_example(symbol, anchor),
+    route = route_example(symbol, anchor)
+    return dict(algorithms=algorithms(symbol, anchor), routing=route,
+                intelligence=intelligence(route["frame"]),
                 quality=dict(quality, symbols=[symbol], as_of=frames[-1]["at"]),
                 history=dict(symbol=symbol, symbols=[symbol], head=len(frames), frames=frames,
                              snapshots=[], snapshot_count=0, timeline=frames[::-1], stats={}, startup=None))
@@ -82,7 +85,34 @@ def route_example(symbol, anchor):
         history[v] = dict(seq=1, kind="ORDER", at=leg["due"], prints=receipt["trades"],
                           order_id=receipt["order_id"], bids=book.depth("BUY"), asks=book.depth("SELL"))
     view = oms_core.view(state)
-    return dict(symbols=[symbol], history=history, preview=dict(decision,accepted=True),
+    return dict(symbols=[symbol], history=history,
+                preview=dict(decision, accepted=True, estimate=impact.estimate(decision, "BUY")),
                 frame=dict(symbol=symbol, anchor=anchor, venues=venues, book=routing.consolidated(venues),
                            routes=[view["orders"][-1]], revision=1+len(history), at=at, halted=False,
                            available=view["summary"]["available"], shares=12, max_order=2_500_000))
+
+
+def intelligence(frame):
+    frame["liquidity"] = impact.metrics(frame["book"])
+    for v in frame["venues"]:
+        v.update(liquidity=impact.metrics(v), impact={})
+    cfg = dict(symbol=frame["symbol"], side="BUY", qty=60, price=frame["anchor"]+80,
+               seed=42, trials=20, slots=6, retention=65, scenario="THIN",
+               participation=20, policy="LIQUIDITY")
+    source = impact_lab.freeze(frame)
+    run = dict(id="example", config=cfg, source=source, status="done", at=frame["at"],
+               result=impact_lab.simulate(source, cfg))
+    # Independent fictional training stream, never persisted as an account event.
+    events, fills = [], []
+    for i, qty in enumerate((2, 1, 3, 2, 2, 18, 1), 1):
+        cmd = dict(action="exchange", symbol=frame["symbol"], side="BUY", qty=qty, kind="MARKET")
+        receipt = dict(order_id=i, message="Filled" if i < 7 else
+                       "This would match your own order. Cancel that order first.")
+        events.append(dict(command=cmd, receipt=receipt, at=routing.after(frame["at"], 1000*i),
+                           accepted=i<7, revision=i))
+        if i < 7:
+            fills.append(dict(id=f"{i}-{i}-1", qty=qty, order_id=i, revision=i, symbol=frame["symbol"]))
+    cases = [dict(item, history=[]) for item in surveillance.detect(events, fills)]
+    return dict(lab=dict(items=[{k:run[k] for k in ("id","at","status","config")}], run=run),
+                inbox=dict(items=cases[::-1], counts={"OPEN":len(cases)}, rules=surveillance.RULES,
+                           revision=7, through=7, transitions=surveillance.TRANSITIONS, offset=0))
