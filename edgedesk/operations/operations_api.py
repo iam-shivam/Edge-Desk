@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from edgedesk.operations.interlock import CONTROL
+from edgedesk.operations.canary import read_report
+from edgedesk.paths import ROOT
 from edgedesk.operations.observability import CONTENT_TYPE
 from edgedesk.operations.recovery import read_status
 from edgedesk.operations.recovery_control import RecoveryControl
@@ -70,6 +72,19 @@ def router(app, store, token):
 
     def operator(request):
         return request.state.user["username"] if state.team else "personal"
+
+    @routes.get("/canary")
+    def canary():
+        # The browser cannot supply a path, start a worker or approve an installation.
+        pointer = getattr(state, "deployment_file", None)
+        location = (pointer.parent if pointer else ROOT/"local")/"canary.json"
+        try:
+            data = read_report(location)
+            if data and data["slot"] != getattr(state, "deployment_slot", None):
+                return dict(report=None, stale=True)
+            return dict(report=data, stale=False)
+        except (OSError, TypeError, KeyError, ValueError, OverflowError, RecursionError) as exc:
+            raise HTTPException(503, "Cannot verify the canary report.") from exc
 
     @routes.get("/deployments")
     def deployments():

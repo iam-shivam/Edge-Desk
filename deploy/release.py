@@ -52,17 +52,25 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def build(output, version=None):
+def build(output, version=None, *, revision=None):
     """Only committed runtime paths. Never read untracked files, credentials or operator data."""
     def git(*args):
         return subprocess.check_output(["git", "--no-optional-locks", *args], cwd=ROOT)
 
-    commit = git("rev-parse", "HEAD").decode().strip()
+    head = git("rev-parse", "HEAD").decode().strip()
+    commit = revision if revision is not None else head
+    need(re.fullmatch("[a-f0-9]{40}", commit), "Expected a full Git commit ID.")
+    if commit != head:
+        need(git("cat-file", "-t", commit).strip() == b"commit", "Expected a Git commit.")
     version = version or commit[:12]
     need(LABEL.fullmatch(version), "Invalid version label.")
-    paths = sorted(p for p in git("ls-files", "-z").decode().split("\0") if FILES.fullmatch(p))
+    tree = git("ls-tree", "--name-only", "-r", "-z", commit).decode()
+    paths = sorted(p for p in tree.split("\0") if FILES.fullmatch(p))
     need(REQUIRED.issubset(paths), "Incomplete application checkout.")
-    need(not git("status", "--porcelain", "--", *paths), "Commit runtime changes before packaging.")
+    if commit == head:
+        # Include staged additions and deletions that are absent from one of the two trees.
+        changed = git("diff", "--no-renames", "--name-only", "-z", commit, "--").decode().split("\0")
+        need(not any(FILES.fullmatch(p) for p in changed), "Commit runtime changes before packaging.")
     # Archive from a specific tree, independent of checkout line endings and file timestamps.
     raw_tree = git("-c", "core.autocrlf=false", "-c", "core.eol=lf",
                    "archive", "--format=zip", commit, "--", *paths)
@@ -224,7 +232,7 @@ def record(root, current, action, status, item, reason, started):
     save(root/"status.json", current)
 
 
-def switch(root, bundle=None, sha=None, *, expected=None, isolated=False, commit=None):
+def switch(root, bundle=None, sha=None, *, expected=None, isolated=False, commit=None, expected_sha=None):
     """Validate a private copy first. The only commit point is status.json replacement."""
     root = root.resolve()
     action = "deploy" if bundle is not None else "rollback"
@@ -238,6 +246,8 @@ def switch(root, bundle=None, sha=None, *, expected=None, isolated=False, commit
         try:
             if expected is not None:
                 need(expected == (active["slot"] if active else "empty"), "Active slot changed. Refresh first.")
+            if expected_sha is not None:
+                need(active and active["sha256"] == expected_sha, "Baseline package changed. Recheck first.")
             if action == "rollback":
                 previous = current["previous"]
                 need(active and previous and expected, "Rollback requires a previous release and expected slot.")
@@ -326,6 +336,7 @@ def main(argv=None):
     package = commands.add_parser("build")
     package.add_argument("--output", required=True, type=Path)
     package.add_argument("--version")
+    package.add_argument("--revision", help="Trusted full Git commit ID. Defaults to HEAD.")
     for name in ("deploy", "rollback", "status", "serve"):
         cmd = commands.add_parser(name)
         cmd.add_argument("--root", type=Path, default=ROOT/"local"/"stage")
@@ -344,7 +355,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.action == "build":
-            result = build(args.output, args.version)
+            result = build(args.output, args.version, revision=args.revision)
         else:
             root = args.root.resolve()
             if args.action == "serve":

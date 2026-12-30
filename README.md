@@ -2,6 +2,10 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Shadow trading and canary releases
+
+Open [Canary releases](Sample.html#canary) and try **₹0.01 drift**. The dashboard shows where the first difference occurred and which stages stopped. In a Git checkout with the paper dependencies installed, run `python -B deploy/canary.py` to compare this commit with the verified 3K.2 baseline. Refresh **Canary releases** on Paper Desk or open `local/canary.json` in the sample. The [canary guide](docs/CANARY.md) explains the 80 paired requests, financial checks, timing limits and optional local promotion. No broker, AWS account or Docker installation is required.
+
 ## Paper releases and rollback
 
 Open [Deployments](Sample.html#deployments) to compare releases, filter failed attempts and inspect rollback eligibility. In a Git checkout with `requirements-test.txt` installed, run `python -B deploy/rehearse.py --output local/rehearsal.release.json` and choose **Open report**. The rehearsal uses a disposable SQLite account and verifies a rollback after a paper trade. The [deployment guide](docs/DEPLOYMENTS.md) covers the local service, GitHub Actions, protected AWS staging and Terraform tests. Docker and AWS are optional.

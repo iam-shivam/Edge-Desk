@@ -12,7 +12,7 @@ ASSETS = ("style.css", "trading.css", "streaming.css", "derivatives.css", "payof
           "execution.css", "execution.js", "algorithms.css", "algorithms.js",
           "routing.css", "routing.js", "intelligence.css", "intelligence.js",
           "anomaly.css", "anomaly.js", "resilience.css", "resilience.js",
-          "deployments.css", "deployments.js", "app.js")
+          "deployments.css", "deployments.js", "canary.css", "canary.js", "app.js")
 
 
 def asset_path(name: str) -> Path:

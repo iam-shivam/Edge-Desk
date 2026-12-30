@@ -83,7 +83,7 @@ const deploymentDesk=(()=>{
    if(!el.isConnected)return
    const names={live:'Managed staging',source:'Local checkout',example:'Fictional example',report:'Imported report'}
    el.innerHTML=`<div class="row ops-top">${badge(names[mode],mode==='live'?'ok':'due')}
-    <div class="dep-tools">${nav(45,'Reliability centre')}${button('load','Open report')}
+    <div class="dep-tools">${nav(45,'Reliability centre')}${nav(47,'Canary releases')}${button('load','Open report')}
     ${data&&mode==='live'?button('save','Export status'):''}${button('reset',live()?'Refresh':'Reset example')}</div>
     <input id="dep-file" type="file" accept=".json,application/json" hidden></div>
     <div role="alert">${esc(message)}</div>

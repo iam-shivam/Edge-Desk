@@ -53,6 +53,8 @@ An OS lock excludes concurrent switches and the managed server. A stale expected
 
 ## CI and promotion
 
+The [canary comparison](CANARY.md) runs the exact CI artifact against a pinned prior commit in isolated SQLite books. The package job requires a successful comparison and keeps the `paper-canary` report separately. A standard local `deploy` is still a direct operation. Use the canary command with `--promote` to make local activation conditional on a successful comparison against the selected release.
+
 [Offline checks](../.github/workflows/tests.yml) builds a source-only ZIP from tracked runtime paths, reproduces it, rehearses that exact ZIP and runs Terraform formatting, validation, mocked plans and shell syntax checks. The `edge-release` artifact contains `edge.zip`, `release.json` and `staging.release.json` for 14 days. The last file describes a disposable test. The **Release quality gate** also requires the offline matrix, database integration and resilience jobs. Require this gate in branch protection.
 
 [Paper staging](../.github/workflows/staging.yml) is a separate manual dispatch on `main`. It runs only when the repository variable `EDGE_AWS_ENABLED` equals `true`. For deploy, it accepts a successful push run of the exact CI workflow for the same main commit. It downloads that run's package, checks the receipt and uploads the ZIP under its digest. Status and rollback use the host's release state without uploading a package. The workflow serializes operations and waits for the Systems Manager command. Each successful dispatch uploads a status report for the dashboard. A timeout leaves the outcome unknown. Read the host status and check the command ID before retrying.

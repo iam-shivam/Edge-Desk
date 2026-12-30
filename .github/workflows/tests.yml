@@ -79,6 +79,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
@@ -87,10 +88,20 @@ jobs:
         env:
           EDGE_REQUIRE_API: "1"
         run: |
-          python -B -m unittest -v tests.python.test_deployments
+          python -B -m unittest -v tests.python.test_deployments tests.python.test_canary
           mkdir -p local
           python -B deploy/release.py build --output local/edge.zip > local/release.json
           python -B deploy/rehearse.py --bundle local/edge.zip --receipt local/release.json --output local/staging.release.json
+      - name: Compare the actual candidate with the pinned 3K.2 release
+        run: python -B deploy/canary.py --bundle local/edge.zip --receipt local/release.json
+      - name: Retain canary evidence even on a blocked rollout
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: paper-canary
+          path: local/canary.json
+          if-no-files-found: warn
+          retention-days: 14
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.13.5
@@ -252,11 +263,12 @@ jobs:
           trap 'docker compose down' EXIT
           docker compose config --quiet
           docker compose up --build --wait --wait-timeout 150
-          for asset in / /app.js /style.css /trades.js /trades.css /servicing.js /servicing.css /benchmark.js /resilience.js /resilience.css /deployments.js /deployments.css; do
+          for asset in / /app.js /style.css /trades.js /trades.css /servicing.js /servicing.css /benchmark.js /resilience.js /resilience.css /deployments.js /deployments.css /canary.js /canary.css; do
             curl -fsS "http://127.0.0.1:8787$asset" -o /dev/null
           done
           curl -fsS http://127.0.0.1:8787/api/v1/health
           curl -fsS http://127.0.0.1:8787/api/v1/ops/deployments | python -c "import json, sys; assert json.load(sys.stdin) == {'managed': False}"
+          curl -fsS http://127.0.0.1:8787/api/v1/ops/canary | python -c "import json, sys; assert json.load(sys.stdin)['report'] is None"
           curl -fsS http://127.0.0.1:8787/api/v1/ops/overview | python -c "import json, sys; q=json.load(sys.stdin)['outbox']; assert q['worker']['alive'] and q['total'] >= 1"
           curl -fsS http://127.0.0.1:8787/api/v1/risk | python -c "import json, sys; assert json.load(sys.stdin)['worker']"
           curl -fsS http://127.0.0.1:8787/api/v1/replay | python -c "import json, sys; assert json.load(sys.stdin)['demo']['INFY']"
