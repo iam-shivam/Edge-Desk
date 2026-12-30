@@ -2,6 +2,9 @@
 // No network, cookies, database, test server or browser dependencies.
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm')
+const bundled=fs.readFileSync(__dirname+'/../../Sample.html','utf8').replace(/\r\n/g,'\n')
+const monitorScript=fs.readFileSync(__dirname+'/../../frontend/js/reliability.js','utf8').replace(/\r\n/g,'\n').trim()
+assert.ok(bundled.includes(monitorScript),'Refresh Sample.html to include the current monitoring dashboard')
 const source=['benchmark','reliability'].map(file=>fs.readFileSync(__dirname+'/../../frontend/js/'+file+'.js','utf8')).join('\n')+'\nreliabilityDesk.start()'
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
 const id='a'.repeat(32),trace='b'.repeat(32),base='/api/v1/ops'

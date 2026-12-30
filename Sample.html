@@ -4346,9 +4346,9 @@ const reliabilityDesk=(()=>{
     fact('Backup age',b.verified?elapsed(b.age_seconds):'Unknown',b.verified?
      'Verified '+stamp(b.timestamp)+' IST':'No verified backup receipt',old?'down':''),
     fact('Restore check',b.verified?ms(b.verify_seconds*1000):'—',b.verified?
-     metric(b.files)+' files · '+n(b.bytes/1048576,2)+' MiB':'Use the local recovery tool')])+
+     metric(b.files)+(b.files===1?' file · ':' files · ')+n(b.bytes/1048576,2)+' MiB':'Use the local recovery tool')])+
    (old?'<p class="down">Last verified backup is over 24 hours old.</p>':'')+
-   '<small>Prometheus scrape path <code>/api/v1/ops/metrics</code>. Backup age uses the last successful restore check. Run verification again to detect later file damage.</small>'+
+   '<small>Prometheus reads <code>/api/v1/ops/metrics</code>. Age starts when the last verified backup began. Verify it again before restoring.</small>'+
    '<details class="rl-drill"><summary>Practice recovery</summary><p>Run in your project folder to restore a disposable paper account and measure the time to restart.</p>'+
    '<code>python -B -m edgedesk.operations.recovery drill</code><p>See docs/RECOVERY.md for saving your own book. Recovery commands run only from the terminal.</p></details>')
  }
