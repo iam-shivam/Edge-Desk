@@ -1,6 +1,9 @@
 /* Event inspection and operations. Responsive grids collapse before tables narrow. */
 .rl{min-width:0;--rl-blue:#8ebeff;--rl-green:var(--a)}
 .rl .ops-top>div{max-width:100%}
+.rl-drill{margin-top:12px;overflow-wrap:anywhere}
+.rl-drill summary{color:var(--rl-blue);cursor:pointer}
+.rl-drill code{display:block;padding:10px 12px;background:#09131e;border-radius:6px;color:var(--rl-green)}
 .bm{min-width:0}
 .bm .bm-load{margin:12px 0}
 .bm .bm-load label{position:relative;overflow:hidden;margin:0;min-width:0;max-width:100%;cursor:pointer;padding:8px 12px;background:#1a3b47;color:var(--a);border-radius:6px;font-size:13px}

@@ -30,6 +30,7 @@ SCOPES = {
     "research": ("Replay catalog, experiments and results",
                  ("/api/v1/replay", "/api/v1/experiments")),
     "risk": ("Risk portfolios and saved versions", ("/api/v1/risk",)),
+    "metrics": ("Prometheus metrics only", ("/api/v1/ops/metrics",)),
     "operations": ("Operations metrics and delivery events",
                    ("/api/v1/ops/overview", "/api/v1/ops/metrics", "/api/v1/ops/events")),
 }

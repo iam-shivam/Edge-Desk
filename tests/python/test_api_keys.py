@@ -223,6 +223,19 @@ class KeyApiTests(unittest.TestCase):
             for token in (grant["token"], replacement["token"]):
                 self.assertNotIn(token, view.text)
 
+    def test_prometheus_key_is_limited_to_metrics(self):
+        result = self.client.post(BASE, json={"label":"Local scraper","scopes":["metrics"]},
+                                  headers=self.headers)
+        self.assertEqual(result.status_code, 201)
+        auth = {"Authorization":"Bearer "+result.json()["token"]}
+        self.client.cookies.clear()
+        allowed = self.client.get("/api/v1/ops/metrics", headers=auth)
+        self.assertEqual(allowed.status_code, 200)
+        self.assertIn("edge_backup_verified", allowed.text)
+        for path in ("/api/v1/ops/overview","/api/v1/ops/events","/api/v1/paper"):
+            self.assertEqual(self.client.get(path, headers=auth).status_code, 403)
+        self.assertEqual(self.client.get("/api/v1/ops/metrics").status_code, 401)
+
     def test_bearer_cannot_inherit_admin_cookie_or_modify_data(self):
         grant = self.issue()
         auth = {"Authorization":"Bearer " + grant["token"]}

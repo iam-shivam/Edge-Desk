@@ -5,7 +5,7 @@ const platformDesk=(()=>{
  const pages={28:'Workspaces',29:'API keys',30:'Usage & limits'}
  const endpoints={28:'/api/v1/workspaces',29:'/api/v1/keys',30:'/api/v1/usage'}
  const scopes={market:'/api/state',paper:'/api/v1/paper',research:'/api/v1/experiments',
-  risk:'/api/v1/risk',operations:'/api/v1/ops/overview'}
+  risk:'/api/v1/risk',operations:'/api/v1/ops/overview',metrics:'/api/v1/ops/metrics'}
  const budgets={credential_rpm:['Requests per credential / min',60000],account_rpm:['Account requests / min',600000],
   daily_jobs:['Jobs per day',100000],active_jobs:['Active jobs',1000]}
  const slug='[a-z][a-z0-9_]{0,23}'

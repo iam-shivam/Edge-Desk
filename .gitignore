@@ -11,6 +11,10 @@ secrets*.json
 *.key
 *.pem
 *.pfx
+*.token
+*.dump
+backups/
+*.prom
 
 # Generated reports, account history and SQLite sidecars
 Snapshot.html

@@ -16,6 +16,8 @@ import secrets
 from threading import Lock
 import time
 
+from edgedesk.operations.tracing import Traces
+
 
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 WINDOW = 60
@@ -50,9 +52,9 @@ def set_actor(username):
 
 
 @contextmanager
-def span():
+def span(value=None):
     """Start an independent request or job. Restore the caller even on failure."""
-    value = secrets.token_hex(16)
+    value = value or secrets.token_hex(16)
     trace = _TRACE.set(value)
     user = _ACTOR.set(None)
     try:
@@ -112,6 +114,7 @@ class Telemetry:
         self._clock, self._wall = clock, wall
         self._started = clock()
         self._lock = Lock()
+        self.traces = Traces()
         self._active = self._peak = 0
         self._statuses = Counter()
         self._routes = {}
@@ -121,7 +124,8 @@ class Telemetry:
 
     async def middleware(self, request, call_next):
         """Register as the outer HTTP middleware, including denied requests."""
-        with span() as trace:
+        with self.traces.request() as server, span(
+                format(server.get_span_context().trace_id, "032x") if server is not None else None) as trace:
             request.state.trace_id = trace
             start = self._clock()
             with self._lock:
@@ -134,7 +138,9 @@ class Telemetry:
                 response.headers["X-Trace-Id"] = trace
                 return response
             finally:
-                self._finish(_key(request), trace, start, status)
+                key = _key(request)
+                self._finish(key, trace, start, status)
+                self.traces.response(server, key, status)
 
     def _finish(self, key, trace, start, status):
         with self._lock:
@@ -198,7 +204,7 @@ class Telemetry:
                 routes=routes, recent=[row.copy() for row in self._recent], series=series,
                 **_percentiles(self._samples, first))
 
-    def prometheus(self, outbox=None):
+    def prometheus(self, outbox=None, diagnostics=None):
         """Prometheus 0.0.4 text. Only known numeric outbox gauges are included."""
         with self._lock:
             uptime, active = self._clock() - self._started, self._active
@@ -234,4 +240,17 @@ class Telemetry:
                     value = int(value)
                 if type(value) in (float, int) and 0 <= value <= 1e100 and isfinite(value):
                     gauge("edge_outbox_"+key, "Outbox " + key.replace("_", " ") + ".", value)
+        if diagnostics:
+            tracing, backup, monitor = (diagnostics[k] for k in ("tracing", "backup", "surveillance"))
+            gauge("edge_otel_enabled", "Local OTLP tracing configured.", int(tracing["enabled"]))
+            for result in ("exported", "failed"):
+                name = "edge_otel_spans_" + result + "_total"
+                lines.extend((f"# HELP {name} Spans {result} by the OTLP exporter.",
+                              f"# TYPE {name} counter", f"{name} {tracing[result]}"))
+            gauge("edge_backup_verified", "Last verified backup receipt and files present.", int(backup["verified"]))
+            if backup["verified"]:
+                for key in ("age_seconds", "verify_seconds", "bytes"):
+                    gauge("edge_backup_"+key, "Last backup "+key.replace("_", " ")+".", backup[key])
+            for key in ("alive", "ready", "error", "backlog"):
+                gauge("edge_surveillance_"+key, "Surveillance "+key+".", int(monitor[key]))
         return "\n".join(lines) + "\n"

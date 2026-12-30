@@ -1,0 +1,52 @@
+groups:
+  - name: paper-operations
+    rules:
+      - alert: EdgeDeskUnavailable
+        expr: 'up{job="edgedesk"} == 0'
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Paper API scrape failed"
+      - alert: EdgeDeskDeadLetters
+        expr: 'edge_outbox_dead{job="edgedesk"} > 0'
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "A delivery needs review"
+      - alert: EdgeDeskBacklog
+        expr: 'edge_outbox_oldest_seconds{job="edgedesk"} > 60'
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "An event has been waiting for more than a minute"
+      - alert: EdgeDeskSurveillance
+        expr: 'edge_surveillance_alive{job="edgedesk"} == 0 or edge_surveillance_ready{job="edgedesk"} == 0 or edge_surveillance_error{job="edgedesk"} > 0 or edge_surveillance_backlog{job="edgedesk"} > 25'
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Check the surveillance worker and checkpoint"
+      - alert: EdgeDeskTracesFailed
+        expr: 'increase(edge_otel_spans_failed_total{job="edgedesk"}[5m]) > 0'
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Trace export failed"
+      - alert: EdgeDeskBackupOverdue
+        expr: 'edge_backup_verified{job="edgedesk"} == 0 or edge_backup_age_seconds{job="edgedesk"} > 86400'
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No verified backup within 24 hours"
+      - alert: EdgeDeskSlowRequests
+        expr: 'histogram_quantile(0.95, sum by (instance, le) (rate(edge_http_request_duration_seconds_bucket{job="edgedesk",route!="/api/v1/ops/metrics"}[5m]))) > 1'
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HTTP p95 exceeded one second"

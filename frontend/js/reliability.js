@@ -73,6 +73,9 @@ const reliabilityDesk=(()=>{
    statuses:{'2xx':1232,'4xx':3,'5xx':1},window_seconds:60,window_requests:120,window_errors:1,window_rejected:2,rps:2,error_pct:.83,p50_ms:14,
    p95_ms:47,p99_ms:89,max_ms:92,sample_count:120,series,recent,routes}
   return {events,source:'demo',storage:'SQLite',as_of:iso(epoch),outbox,telemetry,
+   diagnostics:{tracing:{enabled:true,exported:1642,failed:0},
+    backup:{verified:true,age_seconds:3300,timestamp:epoch-3300,bytes:1843200,verify_seconds:.57,files:1},
+    surveillance:{ready:true,alive:true,error:false,backlog:0}},
    alerts:[{severity:'warning',message:'One event needs manual recovery.'}],
    workers:{risk:true,experiments:true,stream:true}}
  }
@@ -228,6 +231,24 @@ const reliabilityDesk=(()=>{
      'No matching request in the recent sample. Search for the trace in recorded events.')}
     <small>Route names hide identifiers. Only requests that produced durable events can have matching records.</small>`)
  }
+ function diagnostics(d){
+  if(!d.diagnostics)return ''
+  const {tracing:t,backup:b,surveillance:m}=d.diagnostics
+  const healthy=m.alive&&m.ready&&!m.error,old=b.verified&&b.age_seconds>86400
+  return section('Monitoring and recovery',badge(live()?'Paper service':'Fictional example'),
+   tiles([fact('OpenTelemetry',t.enabled?'Enabled':'Off',t.enabled?
+    metric(t.exported)+' exported · '+metric(t.failed)+' failed':'Local request IDs only',t.failed?'down':''),
+    fact('Surveillance',healthy?metric(m.backlog):m.error?'Error':m.alive?'Starting':'Stopped',
+     healthy?'Revisions behind':'Check worker and checkpoint',healthy?'':'down'),
+    fact('Backup age',b.verified?elapsed(b.age_seconds):'Unknown',b.verified?
+     'Verified '+stamp(b.timestamp)+' IST':'No verified backup receipt',old?'down':''),
+    fact('Restore check',b.verified?ms(b.verify_seconds*1000):'—',b.verified?
+     metric(b.files)+(b.files===1?' file · ':' files · ')+n(b.bytes/1048576,2)+' MiB':'Use the local recovery tool')])+
+   (old?'<p class="down">Last verified backup is over 24 hours old.</p>':'')+
+   '<small>Prometheus reads <code>/api/v1/ops/metrics</code>. Age starts when the last verified backup began. Verify it again before restoring.</small>'+
+   '<details class="rl-drill"><summary>Practice recovery</summary><p>Run in your project folder to restore a disposable paper account and measure the time to restart.</p>'+
+   '<code>python -B -m edgedesk.operations.recovery drill</code><p>See docs/RECOVERY.md for saving your own book. Recovery commands run only from the terminal.</p></details>')
+ }
  function health(s,benchmarks){
   const d=s.data,t=d.telemetry
   const summary=tiles([fact('Requests / sec',metric(t.rps),stat(t.window_requests,'recent requests')),
@@ -236,7 +257,7 @@ const reliabilityDesk=(()=>{
    fact('In flight',metric(t.in_flight),'Peak '+metric(t.peak_in_flight))])
   const routes=[...t.routes].sort((a,b)=>(b.p95_ms||0)-(a.p95_ms||0))
   return summary+`<div class="rl-pair">${traffic(t)}${latency(t)}${workers(d)}${alerts(d)}</div>
-   ${benchmarks.render()}<div id="rel-explorer">${tracePanel(s)}</div>`+
+   ${diagnostics(d)}${benchmarks.render()}<div id="rel-explorer">${tracePanel(s)}</div>`+
    section('Route performance',badge('By P95'),
     table(['Route','Requests','4xx','5xx','Recent','Samples','P50','P95','P99'],routes.map(r=>[
      esc(r.method)+' '+esc(r.route),metric(r.requests),metric(r.rejected),metric(r.errors),

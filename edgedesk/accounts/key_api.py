@@ -10,7 +10,7 @@ from edgedesk.trading.paper_store import Conflict
 
 BASE = "/api/v1/keys"
 KeyID = Annotated[int, Field(gt=0, le=2147483647)]
-Scope = Literal["market", "paper", "research", "risk", "operations"]
+Scope = Literal["market", "paper", "research", "risk", "operations", "metrics"]
 
 
 class Input(BaseModel):
@@ -19,7 +19,7 @@ class Input(BaseModel):
 
 class Issue(Input):
     label: str = Field(min_length=1, max_length=60)
-    scopes: list[Scope] = Field(min_length=1, max_length=5)
+    scopes: list[Scope] = Field(min_length=1, max_length=6)
     expires_days: int = Field(default=DEFAULT_DAYS, ge=1, le=MAX_DAYS)
 
 

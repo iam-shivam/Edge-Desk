@@ -11,7 +11,7 @@ from alembic.config import Config
 from sqlalchemy import MetaData, Table, URL, create_engine, select, text
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
-from edgedesk.operations import financial_events
+from edgedesk.operations import financial_events, tracing
 from edgedesk.trading import oms_core
 from edgedesk.trading import paper_seed
 from edgedesk.trading.exchange_journal import ExchangeJournal
@@ -63,7 +63,7 @@ def _write_slot(engine, write):
 
 @contextmanager
 def transaction(engine, write=True):
-    with _write_slot(engine, write), engine.connect() as db:
+    with tracing.database(engine.dialect.name, write), _write_slot(engine, write), engine.connect() as db:
         if engine.dialect.name == "sqlite":
             # Request the write lock before reading available funds.
             db.exec_driver_sql("PRAGMA foreign_keys=ON")

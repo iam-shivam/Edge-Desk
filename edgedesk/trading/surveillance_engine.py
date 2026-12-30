@@ -161,6 +161,16 @@ class Monitor:
                     through=previous["revision"] if previous else None,
                     cases=len(alerts), mismatches=sorted(mismatches)[:25])
 
+    def health(self):
+        # A scrape must not deserialize the checkpoint, fetch policies or run the model.
+        a, t = self.book.accounts, self.checkpoints
+        with transaction(self.book.engine, False) as db:
+            row = db.execute(select(a.c.revision, t.c.revision)
+                .select_from(a.outerjoin(t, a.c.account == t.c.account))
+                .where(a.c.account == self.account)).one()
+        return dict(alive=self.service.listener.is_alive(), error=bool(self.service.error),
+                    ready=row[1] is not None, backlog=max(0, row[0] - (row[1] or 0)))
+
     def report(self):
         s, t = self.service, self.checkpoints
         with transaction(self.book.engine, False) as db:

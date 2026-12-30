@@ -81,7 +81,11 @@ HTTP duration ends when response headers are ready. The dashboard shows the last
 
 POST requests need a JSON object containing a printable `note` of 5–200 characters, an `Idempotency-Key` and `X-Edge-CSRF`. For team sessions use the browser or follow the [access guide](ACCESS.md). The [metrics endpoint](http://127.0.0.1:8787/api/v1/ops/metrics) follows the same role checks as the dashboard. Do not put session cookies into shared monitoring configuration.
 
-The SQL event and action journals grow with use. No automatic purge is enabled. Keep backups, monitor disk space, and run one FastAPI process per workspace. The included tools provide local request correlation and metrics. There is no remote tracing collector or hosted alert service.
+The SQL event and action journals grow with use. No automatic purge is enabled. Keep backups, monitor disk space, and run one FastAPI process per workspace. Local request correlation and metrics are available by default. Trace export and external monitoring require explicit configuration.
+
+## Monitoring and recovery
+
+The optional [monitoring stack](MONITORING.md) follows a request through database work and outbox delivery. The Grafana dashboard uses the existing Prometheus endpoint. Eligible Team Desk users can issue an expiring metrics-only key. The [recovery guide](RECOVERY.md) covers verified SQLite and PostgreSQL backups, multi-account storage, safe restoration and a repeatable drill. Only the operator CLI can create or restore archives.
 
 ## Load benchmarks
 

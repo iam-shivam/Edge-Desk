@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 import json
 import logging
+import os
 import re
 import secrets
 import threading
@@ -172,7 +173,7 @@ def monitor(store, stop):
 
 def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk_worker=True,
                run_experiment_worker=True, *, team=False, workspace="default", run_outbox_worker=True,
-               run_close_worker=True, _hub=None, _target=("home", "main"), _slot=None):
+               run_close_worker=True, _hub=None, _target=("home", "main"), _slot=None, otlp_endpoint=""):
     """Use one worker and one account namespace per source. Never send orders."""
     if source not in ("demo", "public", "monetry", "kite"):
         raise ValueError("Invalid research source")
@@ -209,7 +210,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                                   workspace=workspace, run_risk_worker=run_risk_worker,
                                   run_experiment_worker=run_experiment_worker,
                                   run_outbox_worker=run_outbox_worker,
-                                  _hub=hub, _target=target, _slot=slot)
+                                  _hub=hub, _target=target, _slot=slot, otlp_endpoint=otlp_endpoint)
             hub = workspace_api.Hub(tenant_directory.Directory(identity, workspace, store.clock), child)
         prefix = tenant_directory.route(*_target).rstrip("/")
         if bus is None:
@@ -250,9 +251,19 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     queue = Outbox(store.engine, source)
     dispatcher = OutboxWorker(queue)
     telemetry = observability.Telemetry()
+    queue.traces = telemetry.traces
 
     @asynccontextmanager
     async def lifespan(app):
+        telemetry.traces.start(otlp_endpoint)
+        try:
+            async with running(app):
+                yield
+        finally:
+            await run_in_threadpool(telemetry.traces.close)
+
+    @asynccontextmanager
+    async def running(app):
         await run_in_threadpool(store.start)
         if team:
             await run_in_threadpool(identity.start)
@@ -817,7 +828,8 @@ def main():
             access.initialize_team(args.source, args.workspace, args.init_admin)
         if args.init_admin:
             raise SystemExit(0)
-        application = create_app(args.source, team=args.team, workspace=args.workspace)
+        application = create_app(args.source, team=args.team, workspace=args.workspace,
+                                 otlp_endpoint=os.getenv("EDGE_OTLP_ENDPOINT", ""))
     except ValueError as exc:
         parser.error(str(exc))
     except SQLAlchemyError:

@@ -1,0 +1,3 @@
+# Optional OTLP/HTTP export. The standard paper app and Prometheus metrics work without these.
+opentelemetry-sdk==1.46.2
+opentelemetry-exporter-otlp-proto-http==1.46.2

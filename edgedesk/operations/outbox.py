@@ -18,6 +18,8 @@ from uuid import uuid4
 from sqlalchemy import (Float, JSON, MetaData, String, Table, and_, column,
                         func, or_, select, table)
 
+from edgedesk.operations import tracing
+
 
 STATES = ("pending", "processing", "retry", "delivered", "dead")
 _TOKEN = re.compile(r"[A-Za-z0-9_.:@/-]{1,96}")
@@ -29,7 +31,8 @@ _SECRET = re.compile(r"password|passwd|secret|token|cookie|session|authorization
 _PUBLICATION = table("edge_outbox_events", *[
     column(name, String) for name in
     ("account","event_id","kind","ref","trace_id","actor","fingerprint","status")],
-    column("payload", JSON), column("created", Float(53)), column("next_attempt", Float(53)))
+    column("payload", JSON), column("created", Float(53)), column("next_attempt", Float(53)),
+    column("parent_span", String))
 
 
 def _label(value, limit, name):
@@ -89,6 +92,9 @@ def enqueue(db, source, kind, ref, payload, *, trace_id=None, actor=None):
     now = time.time()
     row = dict(account=source, event_id=uuid4().hex, kind=kind, ref=ref, payload=payload,
                actor=actor, trace_id=trace_id, status="pending", created=now, next_attempt=now)
+    parent = tracing.parent_span(trace_id)
+    if parent:
+        row["parent_span"] = parent
     db.execute(_PUBLICATION.insert().values(**row, fingerprint=_digest(row)))
     return row["event_id"]
 
@@ -101,6 +107,8 @@ class Claim:
     token: str
     attempts: int
     lease_until: float
+    trace_id: str | None = None
+    parent_span: str | None = None
 
 
 class _InvalidProjection(Exception):
@@ -133,6 +141,7 @@ class Outbox:
         self.max_attempts = max_attempts
         self.retry_seconds = retry_seconds
         self.worker = None
+        self.traces = tracing.Traces()
 
     def start(self):
         # Delayed import also lets PaperStore publish genesis during startup.
@@ -198,7 +207,8 @@ class Outbox:
                 self._update(db, row, status="processing", lease_token=token, lease_until=expires,
                              next_attempt=None, **counters)
                 _action(db, self.actions, dict(row, **counters), now, "reclaimed" if expired else "claimed")
-                return Claim(self.source, row["event_id"], row["sequence"], token, counters["attempts"], expires)
+                return Claim(self.source, row["event_id"], row["sequence"], token, counters["attempts"],
+                             expires, row["trace_id"], row.get("parent_span"))
 
     def _projected(self, db, row):
         a = self.actions.c
@@ -267,8 +277,10 @@ class Outbox:
         if not claim:
             return False
         try:
-            if self.project(claim):
-                self.ack(claim)
+            with self.traces.consume(claim) as delivery:
+                done = self.project(claim) and self.ack(claim)
+                if delivery is not None:
+                    delivery.set_attribute("edge.delivery.acknowledged", bool(done))
         except Exception as exc:
             self.fail(claim, exc)
         return True
@@ -289,7 +301,7 @@ class Outbox:
             yield db
 
     def _public(self, row):
-        result = {k:v for k,v in row.items() if k not in ("lease_token","fingerprint","account")}
+        result = {k:v for k,v in row.items() if k not in ("lease_token","fingerprint","account","parent_span")}
         result["integrity"] = row["fingerprint"] == _digest(row)
         if not result["integrity"]:
             # A damaged envelope may no longer contain only allowlisted data.

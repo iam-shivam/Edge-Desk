@@ -1,0 +1,370 @@
+{
+  "uid": "edgedesk-operations",
+  "title": "Edge Desk · Paper operations",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "tags": [
+    "edgedesk",
+    "paper"
+  ],
+  "timezone": "browser",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Paper API",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "edgedesk-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "edgedesk-prom"
+          },
+          "refId": "A",
+          "expr": "up{job=\"edgedesk\"}",
+          "legendFormat": "Paper API",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Backup age",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "edgedesk-prom"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "edgedesk-prom"
+          },
+          "refId": "A",
+          "expr": "edge_backup_age_seconds{job=\"edgedesk\"}",
+          "legendFormat": "Backup age",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Dead letters",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "edgedesk-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "edgedesk-prom"
+          },
+          "refId": "A",
+          "expr": "edge_outbox_dead{job=\"edgedesk\"}",
+          "legendFormat": "Dead letters",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Surveillance backlog",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "edgedesk-prom"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "edgedesk-prom"
+          },
+          "refId": "A",
+          "expr": "edge_surveillance_backlog{job=\"edgedesk\"}",
+          "legendFormat": "Surveillance backlog",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "HTTP requests by status",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "edgedesk-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "edgedesk-prom"
+          },
+          "refId": "A",
+          "expr": "sum by (status) (rate(edge_http_requests_total{job=\"edgedesk\",route!=\"/api/v1/ops/metrics\"}[5m]))",
+          "legendFormat": "{{status}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "HTTP p95 by route",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "edgedesk-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "edgedesk-prom"
+          },
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (route, le) (rate(edge_http_request_duration_seconds_bucket{job=\"edgedesk\",route!=\"/api/v1/ops/metrics\"}[5m])))",
+          "legendFormat": "{{route}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Delivery queue",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "edgedesk-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "edgedesk-prom"
+          },
+          "refId": "A",
+          "expr": "{job=\"edgedesk\",__name__=~\"edge_outbox_(pending|processing|retry|dead)\"}",
+          "legendFormat": "{{__name__}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Tracing throughput",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "edgedesk-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "edgedesk-prom"
+          },
+          "refId": "A",
+          "expr": "rate(edge_otel_spans_exported_total{job=\"edgedesk\"}[5m])",
+          "legendFormat": "Exported"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "edgedesk-prom"
+          },
+          "refId": "B",
+          "expr": "rate(edge_otel_spans_failed_total{job=\"edgedesk\"}[5m])",
+          "legendFormat": "Failed"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Worker health",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "edgedesk-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "edgedesk-prom"
+          },
+          "refId": "A",
+          "expr": "{job=\"edgedesk\",__name__=~\"edge_(surveillance_alive|surveillance_ready|outbox_worker_alive|backup_verified|otel_enabled)\"}",
+          "legendFormat": "{{__name__}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Last restore verification",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "edgedesk-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "edgedesk-prom"
+          },
+          "refId": "A",
+          "expr": "edge_backup_verify_seconds{job=\"edgedesk\"}",
+          "legendFormat": "Duration"
+        }
+      ]
+    }
+  ]
+}

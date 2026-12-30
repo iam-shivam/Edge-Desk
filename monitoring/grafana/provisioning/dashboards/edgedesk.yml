@@ -1,0 +1,10 @@
+apiVersion: 1
+providers:
+  - name: Edge Desk
+    folder: Edge Desk
+    type: file
+    allowUiUpdates: false
+    disableDeletion: true
+    updateIntervalSeconds: 30
+    options:
+      path: $EDGE_DASHBOARDS_PATH

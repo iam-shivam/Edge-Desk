@@ -2,6 +2,10 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Monitoring and recovery
+
+Open [System health](Sample.html#health) to preview trace export, backup age and worker health. The [native monitoring guide](docs/MONITORING.md) covers OpenTelemetry, Prometheus, Grafana and metrics-only Team Desk keys. To rehearse a restart with fictional orders, run `python -B -m edgedesk.operations.recovery drill` in the paper environment. See [backup, verification and recovery](docs/RECOVERY.md) before upgrading an existing SQLite or PostgreSQL book. Docker remains optional.
+
 ## Load testing and database performance
 
 Open **System health → Load benchmarks** in [the offline dashboard](Sample.html#health) or [Paper Desk](http://127.0.0.1:8787/#health). Compare concurrent FastAPI requests and database plans using the [SQLite](examples/benchmark.example.json) or [PostgreSQL](examples/benchmark.postgresql.json) report. To measure your machine, install `requirements-test.txt` and run `python -B -m edgedesk.diagnostics.benchmark --output local/benchmark.json` from the project root. Each stage uses a disposable paper account. The default runs without Docker. See the [workloads, results and migration notes](docs/PERFORMANCE.md).

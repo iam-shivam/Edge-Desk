@@ -49,6 +49,11 @@ async function main(){
   await flush()
   assert.deepEqual(ctx.errors,[])
   assert.match(ctx.el.innerHTML,/Read-only fictional example/)
+  if(tab===27){
+   assert.match(ctx.el.innerHTML,/Monitoring and recovery/)
+   assert.match(ctx.el.innerHTML,/OpenTelemetry/)
+   assert.match(ctx.el.innerHTML,/edgedesk.operations.recovery drill/)
+  }
   assert.doesNotMatch(ctx.el.innerHTML,/id="rel-action"|Prometheus metrics|NaN|undefined/)
   assert.equal(ctx.calls.length,0)
   const denied=fixture(tab,{monitor:false})

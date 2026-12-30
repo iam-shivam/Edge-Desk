@@ -7,6 +7,7 @@ from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, Resp
 from pydantic import BaseModel, ConfigDict, Field
 
 from edgedesk.operations.observability import CONTENT_TYPE
+from edgedesk.operations.recovery import read_status
 from edgedesk.trading.paper_store import Conflict
 
 BASE = "/api/v1/ops"
@@ -56,6 +57,10 @@ def router(app, store, token):
     state = app.state
     queue, telemetry = state.outbox, state.telemetry
 
+    def signals():
+        return dict(tracing=telemetry.traces.status(), backup=read_status(store.engine.url),
+                    surveillance=state.intelligence.monitor.health())
+
     @routes.get("/overview")
     def overview():
         summary = queue.overview()
@@ -65,7 +70,7 @@ def router(app, store, token):
                        stream=bool(threads) and all(t.is_alive() for t in threads))
         return dict(as_of=datetime.now(timezone.utc).isoformat(), source=store.source, storage=store.dialect,
                     csrf=token, outbox=summary, telemetry=snapshot, workers=workers,
-                    alerts=alerts(summary, snapshot, workers))
+                    alerts=alerts(summary, snapshot, workers), diagnostics=signals())
 
     @routes.get("/metrics")
     def metrics():
@@ -75,7 +80,7 @@ def router(app, store, token):
         for key in ("total", "indexed", "duplicates", "delivery_p95_ms"):
             if summary.get(key) is not None:
                 gauges[key] = summary[key]
-        return Response(telemetry.prometheus(gauges), headers={"Content-Type":CONTENT_TYPE})
+        return Response(telemetry.prometheus(gauges, signals()), headers={"Content-Type":CONTENT_TYPE})
 
     @routes.get("/events")
     def events(after: Sequence = 0, before: Sequence | None = None,

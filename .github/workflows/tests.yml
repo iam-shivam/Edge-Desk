@@ -73,10 +73,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - run: python -m pip install -r requirements-test.txt
+      - run: python -m pip install -r requirements-test.txt -r requirements-observability.txt
       - name: Check SQLite and risk controls
         env:
           EDGE_REQUIRE_API: "1"
+          EDGE_REQUIRE_OTEL: "1"
           EDGE_TEST_REDIS_URL: redis://127.0.0.1:6379/0
         run: >-
           python -B -m unittest -v
@@ -94,6 +95,7 @@ jobs:
           tests.python.test_posttrade tests.python.test_posttrade_api tests.python.test_study_audit
           tests.python.test_identity tests.python.test_approvals tests.python.test_team
           tests.python.test_outbox tests.python.test_observability tests.python.test_operations_api
+          tests.python.test_tracing tests.python.test_recovery_backup tests.python.test_monitoring
           tests.python.test_check_operations tests.python.test_benchmark tests.python.test_workspaces
           tests.python.test_quotas tests.python.test_api_keys
           tests.python.test_daily_close tests.python.test_cases tests.python.test_close_integration
@@ -101,6 +103,11 @@ jobs:
           tests.python.test_servicing_api tests.python.test_servicing_store tests.python.test_nav_store
       - name: Check incremental surveillance against a full paper replay
         run: python -B -m edgedesk.diagnostics.check_surveillance
+      - name: Verify monitoring rules and rehearse a validated restart
+        run: |
+          python -B -m edgedesk.operations.recovery drill
+          docker run --rm --entrypoint /bin/promtool -v "$PWD/monitoring:/config:ro" prom/prometheus:v3.13.7 check config /config/prometheus.yml
+          docker run --rm --entrypoint /bin/promtool -v "$PWD/monitoring:/config:ro" prom/prometheus:v3.13.7 test rules /config/test-alerts.yml
       - name: Recover the exchange after a committed trade loses its acknowledgement
         run: python -B -m edgedesk.diagnostics.check_exchange
       - name: Resume a paper parent after a crash on the second committed slice
@@ -124,6 +131,7 @@ jobs:
           tests.python.test_routing.RoutingTests
           tests.python.test_intelligence_api.IntelligenceTests
           tests.python.test_monitor.MonitorTests
+          tests.python.test_recovery_backup.PostgresRecoveryTests
           tests.python.test_benchmark.DatabaseTests
           tests.python.test_replay_store tests.python.test_experiment_jobs.ExperimentStoreTests
           tests.python.test_posttrade_api.PostTradeStoreTests tests.python.test_identity.IdentityStoreTests
