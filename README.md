@@ -2,6 +2,10 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Signed releases and deployment approvals
+
+Open [Release security](Sample.html#governance) to review a sample request, search the package inventory and inspect the approval history. The [release security guide](docs/RELEASE_SECURITY.md) walks through generating a CycloneDX SBOM, auditing Python wheels, signing the exact release and recording an independent approval. Try the disposable rehearsal first. Enroll a separate local paper stage to enforce approvals for installs and rollbacks. Docker and AWS remain optional.
+
 ## Shadow trading and canary releases
 
 Open [Canary releases](Sample.html#canary) and try **₹0.01 drift**. The dashboard shows where the first difference occurred and which stages stopped. In a Git checkout with the paper dependencies installed, run `python -B deploy/canary.py` to compare this commit with the verified 3K.2 baseline. Refresh **Canary releases** on Paper Desk or open `local/canary.json` in the sample. The [canary guide](docs/CANARY.md) explains the 80 paired requests, financial checks, timing limits and optional local promotion. No broker, AWS account or Docker installation is required.

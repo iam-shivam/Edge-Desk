@@ -9,6 +9,13 @@ local/
 crash.log
 .stage/
 *.release.json
+*.approval.json
+*.review.json
+*.cdx.json
+*.sig.json
+*.private
+*.pub
+*.whl
 tools/
 .env
 .env.*

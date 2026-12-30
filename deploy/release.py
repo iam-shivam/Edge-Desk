@@ -1,4 +1,4 @@
-"""Build and manage a single, loopback-only Edge Desk staging instance. Standard library only."""
+"""Manage one loopback paper stage. Enrolled roots also require the signing library."""
 import argparse
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
@@ -190,10 +190,19 @@ def environment():
     return {k:v for k,v in os.environ.items() if k.upper() in allow}
 
 
+def venv_home(slot):
+    home = slot/"venv"
+    # Wheel internals can exceed MAX_PATH even when the project path is short.
+    # Use the same absolute Windows path for venv creation, pip and the runner.
+    if os.name == "nt" and home.is_absolute() and len(home.drive) == 2:
+        return Path("\\\\?\\" + str(home))
+    return home
+
+
 def interpreter(slot, isolated):
     if not isolated:
         return Path(sys.executable)
-    return slot/"venv"/("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    return venv_home(slot)/("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
 def run_tool(cmd, cwd, timeout, failure):
@@ -205,11 +214,19 @@ def run_tool(cmd, cwd, timeout, failure):
     need(result.returncode == 0, failure)
 
 
-def provision(slot):
-    run_tool([sys.executable, "-I", "-m", "venv", slot/"venv"], slot, 180, "Virtual environment failed.")
+def provision(slot, dependency_lock=None, wheelhouse=None):
+    run_tool([sys.executable, "-I", "-m", "venv", venv_home(slot)], slot, 180, "Virtual environment failed.")
+    install = ["-r", "requirements.txt"]
+    if dependency_lock is not None:
+        pinned = slot/"runtime.lock"
+        pinned.write_bytes(dependency_lock)
+        install = ["--require-hashes", "--ignore-installed", "-r", str(pinned)]
+        if wheelhouse:
+            need(wheelhouse.is_dir(), "Missing offline wheel directory.")
+            install.extend(["--no-index", "--find-links", wheelhouse.resolve().as_uri()])
     run_tool([interpreter(slot, True), "-I", "-m", "pip", "--isolated", "install",
               "--disable-pip-version-check", "--no-input", "--only-binary=:all:",
-              "-r", "requirements.txt"], slot/"app", 600, "Dependency installation failed.")
+              *install], slot/"app", 600, "Dependency installation failed.")
 
 
 def runner(slot, isolated, command, *args):
@@ -232,7 +249,27 @@ def record(root, current, action, status, item, reason, started):
     save(root/"status.json", current)
 
 
-def switch(root, bundle=None, sha=None, *, expected=None, isolated=False, commit=None, expected_sha=None):
+def governed(root, current):
+    return "governance" in current or (root/"governance").exists()
+
+
+def authorize(root, current, identity, action, sha, manifest, files, *, serving=False):
+    # The optional standalone AWS bootstrap has no local trust store or application imports.
+    if not governed(root, current):
+        need(identity is None, "Approval supplied for an unenrolled root.")
+        return None
+    need(identity and SLOT.fullmatch(identity), "A signed release approval is required.")
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    try:
+        from edgedesk.operations import governance
+        return governance.authorize(root, current, identity, action, sha, manifest, files, serving=serving)
+    except (ValueError, KeyError, TypeError, OSError, ImportError, sqlite3.Error, RecursionError) as exc:
+        raise Refused("Cannot verify approval, trust policy or release evidence.") from exc
+
+
+def switch(root, bundle=None, sha=None, *, expected=None, isolated=False, commit=None, expected_sha=None,
+           approval=None, wheelhouse=None):
     """Validate a private copy first. The only commit point is status.json replacement."""
     root = root.resolve()
     action = "deploy" if bundle is not None else "rollback"
@@ -257,10 +294,15 @@ def switch(root, bundle=None, sha=None, *, expected=None, isolated=False, commit
                 isolated, commit = previous["isolated"], previous["commit"]
             metadata, files, payload = read_bundle(bundle, sha)
             need(commit is None or metadata["commit"] == commit, "Commit does not match approval.")
+            dependency_lock = authorize(root, current, approval, action, sha, metadata, files)
+            if dependency_lock is not None:
+                isolated = True
             if active and active["sha256"] == sha:
                 return current
             info = dict(slot=uuid4().hex, version=metadata["version"], commit=metadata["commit"],
                         sha256=sha, isolated=isolated, activated=now())
+            if approval:
+                info.update(approval=approval, operation=action)
             packages = root/"packages"
             packages.mkdir(exist_ok=True)
             cache = packages/(sha+".zip")
@@ -277,7 +319,7 @@ def switch(root, bundle=None, sha=None, *, expected=None, isolated=False, commit
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(raw)
             if isolated:
-                provision(slot)
+                provision(slot, dependency_lock, wheelhouse)
             # Clone the most recent book for both forward and backward deployments.
             # Never rewind financial data to the date of the prior application version.
             book = slot/"paper.sqlite3"
@@ -295,6 +337,10 @@ def switch(root, bundle=None, sha=None, *, expected=None, isolated=False, commit
                 if action == "rollback":
                     need(old_head == head, "Rollback changed schema.")
             info.update(schema=head, revision=checks["revision"], postings=checks["postings"])
+            if approval:
+                # Provisioning can be slow. Recheck expiry and evidence at the commit point.
+                authorize(root, current, approval, action, sha, metadata, files)
+                verify_installation(app, files)
             current.update(active=info, previous=active)
             record(root, current, action, "passed", info, "API and ledger verified", started)
         except (Refused, OSError, ValueError, TypeError, KeyError, sqlite3.Error, BadZipFile) as exc:
@@ -318,11 +364,17 @@ def verify_installation(app, files):
 
 def serve(root, port):
     with locked(root):
-        active = state(root)["active"]
+        current = state(root)
+        active = current["active"]
         need(active and 1024 <= port <= 65535, "Deploy a release and select a valid local port.")
         slot = root/"slots"/active["slot"]
         manifest, files, _ = read_bundle(root/"packages"/(active["sha256"]+".zip"), active["sha256"])
         need(manifest["commit"] == active["commit"], "Commit does not match the selected release.")
+        pinned = authorize(root, current, active.get("approval"), active.get("operation"),
+                           active["sha256"], manifest, files, serving=True)
+        if pinned is not None:
+            need(active["isolated"] and (slot/"runtime.lock").read_bytes() == pinned,
+                 "Installed dependency lock differs from approval.")
         verify_installation(slot/"app", files)
         need(financial_state(slot/"paper.sqlite3")[0] == active["schema"], "Unexpected database schema.")
         cmd = runner(slot, active["isolated"], "serve", str(port))

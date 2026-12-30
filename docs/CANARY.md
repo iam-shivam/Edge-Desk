@@ -50,6 +50,8 @@ Exit code 0 means the comparison passed, 1 means a blocked decision and 2 means 
 
 ## Optional automatic local promotion
 
+For an [enrolled paper stage](RELEASE_SECURITY.md), run the comparison without `--promote`. A passing canary is one input to the signed request. The switch also requires a signed review and an explicit apply command.
+
 Use a dedicated disposable demo staging directory. Follow the [release guide](DEPLOYMENTS.md) for storage, backups, recovery and startup. These commands assume a new staging root and a fresh package name. Replace the digest placeholder with the value from the reviewed first command.
 
 ```sh

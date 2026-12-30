@@ -42,6 +42,7 @@ READ = {
     "/api/v1/ops/resilience": MONITOR,
     "/api/v1/ops/deployments": MONITOR,
     "/api/v1/ops/canary": MONITOR,
+    "/api/v1/ops/governance": MONITOR,
     "/api/v1/ops/resilience/receipt": CONTROL,
     "/api/state": ALL, "/api/health": ALL, "/api/nse": ALL,
     "/api/v1/paper": BOOK, "/api/v1/paper/reconcile": BOOK,
@@ -51,6 +52,7 @@ READ = {
     AUTH + "/sessions": ALL,
 }
 WRITE = {
+    "/api/v1/ops/governance/decision": CONTROL,
     "/api/v1/paper/surveillance/policy": CONTROL,
     "/api/v1/paper/liquidity": SETTLE, "/api/v1/paper/surveillance/review": CONTROL,
     "/api/v1/paper/routing": TRADE, "/api/v1/paper/routing/preview": BOOK,

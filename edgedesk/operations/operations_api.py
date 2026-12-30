@@ -1,6 +1,7 @@
 """Role-protected inspection of the durable event queue and local runtime."""
 from datetime import datetime, timezone
 import json
+import sqlite3
 import time
 from typing import Annotated, Literal
 
@@ -10,6 +11,7 @@ from sqlalchemy import select
 
 from edgedesk.operations.interlock import CONTROL
 from edgedesk.operations.canary import read_report
+from edgedesk.operations import governance
 from edgedesk.paths import ROOT
 from edgedesk.operations.observability import CONTENT_TYPE
 from edgedesk.operations.recovery import read_status
@@ -72,6 +74,30 @@ def router(app, store, token):
 
     def operator(request):
         return request.state.user["username"] if state.team else "personal"
+
+    def release_home():
+        if not state.release_admin_scope:
+            raise HTTPException(403, "Use the primary demo workspace for release controls.")
+        pointer = getattr(state, "deployment_file", None)
+        return pointer.parent if pointer else ROOT/"local"/"governed-stage"
+
+    @routes.get("/governance")
+    def release_reviews(request: Request):
+        try:
+            data = governance.summary(release_home())
+        except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, RecursionError) as exc:
+            raise HTTPException(503, "Unable to verify the signed release queue.") from exc
+        control = not state.team or request.state.user["role"] in ("admin", "risk")
+        return dict(report=data, can_review=control, csrf=token if control else None)
+
+    @routes.post("/governance/decision")
+    def signed_review(request: Request, body: dict, key: Key):
+        try:
+            return governance.record(release_home(), body, operator(request))
+        except governance.Refused as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, RecursionError) as exc:
+            raise HTTPException(422, "Cannot verify the signed reviewer decision.") from exc
 
     @routes.get("/canary")
     def canary():

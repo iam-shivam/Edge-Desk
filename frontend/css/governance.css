@@ -1,0 +1,38 @@
+.gv{line-height:1.55}
+.gv small{display:block;font-size:12px;color:#9bb1cb}
+.gv h2,.gv p{margin:0 0 9px}
+.gv .gv-tools{display:flex;gap:6px;flex-wrap:wrap}
+.gv .gv-grid{display:grid;grid-template-columns:minmax(260px,.85fr) minmax(0,1.5fr);gap:14px}
+.gv .gv-grid>section{min-width:0;max-height:620px;overflow:auto}
+.gv .gv-current{background:linear-gradient(112deg,#123137,var(--panel) 64%)}
+.gv .gv-current h2{font-size:26px;letter-spacing:-.4px;overflow-wrap:anywhere}
+.gv .gv-row{display:flex;align-items:center;justify-content:space-between;gap:9px;white-space:normal;text-align:left;
+ width:100%;margin:9px 0;padding:14px 12px;border:1px solid var(--border);background:#0c1724;border-radius:11px}
+.gv .gv-row strong{display:block;font-size:15px;overflow-wrap:anywhere}
+.gv .gv-row[aria-pressed=true]{border-color:#51d8bb;background:#133336;color:#76efd4}
+.gv .gv-checks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:19px 0;gap:8px}
+.gv .gv-checks>div{padding:12px 10px;border:1px solid var(--border);background:#0a1522;border-radius:10px;overflow-wrap:anywhere}
+.gv .gv-checks strong{font-size:15px}
+.gv .gv-note{background:#182c41;padding:14px 16px;margin:12px 0;border-radius:10px;overflow-wrap:anywhere}
+.gv .gv-note p,.gv .gv-note small{margin-top:8px}
+.gv .gv-pkg{display:grid;grid-template-columns:minmax(0,1.6fr) 1fr .8fr 1fr;gap:10px;align-items:center;border-bottom:1px solid var(--border);padding:10px 4px;overflow-wrap:anywhere;font-size:13px}
+.gv .gv-head{color:#94adca;font-size:12px;margin-top:8px}
+.gv #gv-packages{max-height:300px;overflow:auto}
+.gv summary,.gv code{color:#9dc5ff}
+.gv summary{cursor:pointer}
+.gv details{margin-top:10px}
+.gv code{font-size:13px;white-space:normal;overflow-wrap:anywhere}
+.gv details small{text-transform:uppercase;letter-spacing:.06em;margin-top:12px}
+.gv .gv-warning,.gv [role=alert]:not(:empty){background:#302415;color:#ffd18a;border-left:3px solid currentColor;padding:12px;margin-bottom:14px}
+.gv input[hidden]{display:none}
+@media(max-width:940px),(min-width:1141px) and (max-width:1250px){
+ .gv .gv-grid{grid-template-columns:minmax(0,1fr);gap:0}
+ .gv .gv-checks{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:620px){
+ .gv .gv-pkg{grid-template-columns:1.25fr 1fr}
+ .gv .gv-head{display:none}
+ .gv #gv-search{width:100%;margin-top:8px}
+ .gv .gv-tools{gap:5px}
+ .gv .gv-current h2{font-size:22px}
+}

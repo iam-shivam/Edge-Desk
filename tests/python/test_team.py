@@ -50,6 +50,22 @@ class AccessTests(unittest.TestCase):
         return self.client.post(API+path, headers={"X-Edge-CSRF":self.csrf,
                                 "Idempotency-Key":secrets.token_hex(12)}, json=body)
 
+    def test_release_queue_is_read_only_for_auditors(self):
+        path="ops/governance"
+        self.assertEqual(self.client.get(API+path).status_code,401)
+        self.login()
+        with patch("edgedesk.operations.operations_api.governance.summary",return_value={"configured":False}):
+            self.assertTrue(self.client.get(API+path).json()["can_review"])
+            self.add("auditor")
+            self.post("auth/logout",{})
+            self.login("staff")
+            queue=self.client.get(API+path).json()
+            self.assertFalse(queue["can_review"])
+            self.assertIsNone(queue["csrf"])
+            self.assertEqual(self.post(path+"/decision",{}).status_code,403)
+        for role in policy.ALL:
+            self.assertEqual(policy.permitted("POST",API+path+"/decision",role),role in {"admin","risk"})
+
     def login(self, username="owner"):
         r = self.post("auth/login", dict(username=username, password=self.password))
         self.assertEqual(r.status_code, 200)

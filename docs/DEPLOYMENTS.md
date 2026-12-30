@@ -17,6 +17,8 @@ The drill uses a temporary database. It deploys two labels on the same commit, r
 
 ## Run a persistent local instance
 
+For a stage that requires two signatures, follow [Release security](RELEASE_SECURITY.md) before the first install. The direct commands below apply only to an unenrolled stage. The optional AWS sandbox has its own controls.
+
 ```sh
 python -B deploy/release.py build --output local/edge.zip
 python -B deploy/release.py deploy --bundle local/edge.zip --sha256 APPROVED_SHA256 --commit APPROVED_COMMIT --expected empty

@@ -210,7 +210,10 @@ def run(directory, baseline=BASELINE, *, package=None, receipt=None, root=None, 
     release.need(bool(package) == bool(receipt), "Supply both candidate package and receipt.")
     release.need(bool(root) == bool(expected), "Promotion requires an explicit staging root and active slot.")
     if root:
-        active = release.state(root)["active"]
+        current = release.state(root)
+        release.need(not release.governed(root, current),
+                     "For governed roots, compare without --promote and submit a signed request.")
+        active = current["active"]
         release.need(active and active["slot"] == expected, "Select the current staging slot first.")
         a_path, a_sha = root/"packages"/(active["sha256"]+".zip"), active["sha256"]
     else:

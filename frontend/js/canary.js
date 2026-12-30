@@ -127,7 +127,7 @@ const canaryDesk=(()=>{
    if(!el.isConnected)return
    const sample=source==='sample'
    el.innerHTML=`<div class="row ops-top">${badge(sample?'Fictional example':source==='file'?'Imported report':'Local evidence',sample?'due':'')}
-    <div class="cn-tools">${nav(46,'Deployments')}${button('open','Open report')}${data&&source==='local'?button('save','Export report'):''}
+    <div class="cn-tools">${nav(46,'Deployments')}${nav(48,'Release security')}${button('open','Open report')}${data&&source==='local'?button('save','Export report'):''}
      ${!sample?button('sample','Try examples'):''}${live()?button('refresh','Refresh'):''}</div></div>
     <input id="cn-file" type="file" accept=".json,application/json" hidden>
     <div role="alert">${esc(message)}</div>

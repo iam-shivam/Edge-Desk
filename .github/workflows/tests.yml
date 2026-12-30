@@ -83,17 +83,29 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - run: python -m pip install -r requirements-test.txt
+      - run: python -m pip install -r requirements-test.txt -r requirements-governance.txt
       - name: Check deployment controls and package the committed application
         env:
           EDGE_REQUIRE_API: "1"
         run: |
-          python -B -m unittest -v tests.python.test_deployments tests.python.test_canary
+          python -B -m unittest -v tests.python.test_deployments tests.python.test_canary tests.python.test_governance
           mkdir -p local
           python -B deploy/release.py build --output local/edge.zip > local/release.json
           python -B deploy/rehearse.py --bundle local/edge.zip --receipt local/release.json --output local/staging.release.json
       - name: Compare the actual candidate with the pinned 3K.2 release
         run: python -B deploy/canary.py --bundle local/edge.zip --receipt local/release.json
+      - name: Audit wheels and rehearse two independent signatures on the candidate
+        run: |
+          python -m pip install --dry-run --ignore-installed --only-binary=:all: --report local/runtime-plan.json -r requirements.txt
+          python -B deploy/govern.py rehearse --bundle local/edge.zip --receipt local/release.json --canary local/canary.json --plan local/runtime-plan.json --output local/security
+      - name: Retain the SBOM, audit and disposable signing evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: paper-supply-chain
+          path: local/security/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Retain canary evidence even on a blocked rollout
         if: always()
         uses: actions/upload-artifact@v7
@@ -269,6 +281,9 @@ jobs:
           curl -fsS http://127.0.0.1:8787/api/v1/health
           curl -fsS http://127.0.0.1:8787/api/v1/ops/deployments | python -c "import json, sys; assert json.load(sys.stdin) == {'managed': False}"
           curl -fsS http://127.0.0.1:8787/api/v1/ops/canary | python -c "import json, sys; assert json.load(sys.stdin)['report'] is None"
+          curl -fsS http://127.0.0.1:8787/api/v1/ops/governance | python -c "import json, sys; assert not json.load(sys.stdin)['report']['configured']"
+          curl -fsS http://127.0.0.1:8787/governance.js -o /dev/null
+          curl -fsS http://127.0.0.1:8787/governance.css -o /dev/null
           curl -fsS http://127.0.0.1:8787/api/v1/ops/overview | python -c "import json, sys; q=json.load(sys.stdin)['outbox']; assert q['worker']['alive'] and q['total'] >= 1"
           curl -fsS http://127.0.0.1:8787/api/v1/risk | python -c "import json, sys; assert json.load(sys.stdin)['worker']"
           curl -fsS http://127.0.0.1:8787/api/v1/replay | python -c "import json, sys; assert json.load(sys.stdin)['demo']['INFY']"

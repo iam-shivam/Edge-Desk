@@ -344,6 +344,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     app = FastAPI(title="Edge Desk | Paper trading", version="1.17", lifespan=lifespan,
                   docs_url=None, redoc_url=None)
     app.state.team = team
+    app.state.release_admin_scope = _hub is None and source == "demo"
     app.state.daily_close = daily
     app.state.close_supervisor = supervisor
     app.include_router(close_api.router(daily, supervisor, _target, token))
