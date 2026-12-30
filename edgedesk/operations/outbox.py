@@ -18,7 +18,7 @@ from uuid import uuid4
 from sqlalchemy import (Float, JSON, MetaData, String, Table, and_, column,
                         func, or_, select, table)
 
-from edgedesk.operations import tracing
+from edgedesk.operations import interlock, tracing
 
 
 STATES = ("pending", "processing", "retry", "delivered", "dead")
@@ -160,7 +160,7 @@ class Outbox:
                           t.event_id == event_id).with_for_update()).mappings().first()
 
     def _lease(self, db, claim):
-        if claim.source != self.source:
+        if claim.source != self.source or interlock.held(db, self.source):
             return None
         row = self._row(db, claim.event_id)
         if (row is not None and row["status"] == "processing"
@@ -188,6 +188,8 @@ class Outbox:
                 if db.scalar(select(t.sequence).where(self._due(self.clock())).limit(1)) is None:
                     return None
         with self._transaction(self.engine) as db:
+            if interlock.held(db, self.source):
+                return None
             while True:
                 now = self.clock()
                 query = select(self.events).where(self._due(now)).order_by(t.sequence).limit(1)
@@ -368,6 +370,7 @@ class Outbox:
             # Serialize the operator key across different event IDs as well.
             account = self.accounts.c.account
             db.execute(select(account).where(account == self.source).with_for_update()).one()
+            interlock.require_open(db, self.source)
             row = self._row(db, event_id)
             if not row:
                 raise LookupError("Event unavailable for this account.")

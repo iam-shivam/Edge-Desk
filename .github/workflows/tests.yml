@@ -44,6 +44,50 @@ jobs:
           HTTPS_PROXY: http://127.0.0.1:1
         run: python -B -m unittest discover -s tests/python -t . -p "test_*.py" -v
 
+  resilience:
+    name: Isolated paper resilience tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-test.txt
+      - name: Verify recovery permissions, interlocks and failure handling
+        env:
+          EDGE_REQUIRE_API: "1"
+        run: python -B -m unittest -v tests.python.test_resilience
+      - name: Rehearse isolated failures and check financial invariants
+        run: python -B -m edgedesk.diagnostics.resilience --output local/resilience.json
+      - name: Retain evidence even if a scenario fails
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: paper-resilience
+          path: local/resilience.json
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Release quality gate
+    if: always()
+    needs: [test, paper, resilience]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require every suite to pass
+        env:
+          OFFLINE: ${{ needs.test.result }}
+          INTEGRATION: ${{ needs.paper.result }}
+          RESILIENCE: ${{ needs.resilience.result }}
+        run: |
+          printf '### Release checks\n\n- Offline matrix %s\n- Integration %s\n- Resilience %s\n' \
+            "$OFFLINE" "$INTEGRATION" "$RESILIENCE" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$OFFLINE" == success && "$INTEGRATION" == success && "$RESILIENCE" == success ]]
+
   paper:
     name: Paper Desk / SQLite, PostgreSQL 16 and Redis Streams
     # Ubuntu 24.04 provides the same client major as the database service.
@@ -143,6 +187,7 @@ jobs:
           tests.python.test_intelligence_api.IntelligenceTests
           tests.python.test_monitor.MonitorTests
           tests.python.test_recovery_backup.PostgresRecoveryTests
+          tests.python.test_resilience.ControlTests
           tests.python.test_benchmark.DatabaseTests
           tests.python.test_replay_store tests.python.test_experiment_jobs.ExperimentStoreTests
           tests.python.test_posttrade_api.PostTradeStoreTests tests.python.test_identity.IdentityStoreTests
@@ -162,7 +207,7 @@ jobs:
           trap 'docker compose down' EXIT
           docker compose config --quiet
           docker compose up --build --wait --wait-timeout 150
-          for asset in / /app.js /style.css /trades.js /trades.css /servicing.js /servicing.css /benchmark.js; do
+          for asset in / /app.js /style.css /trades.js /trades.css /servicing.js /servicing.css /benchmark.js /resilience.js /resilience.css; do
             curl -fsS "http://127.0.0.1:8787$asset" -o /dev/null
           done
           curl -fsS http://127.0.0.1:8787/api/v1/health

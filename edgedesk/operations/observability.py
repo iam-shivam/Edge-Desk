@@ -241,6 +241,9 @@ class Telemetry:
                 if type(value) in (float, int) and 0 <= value <= 1e100 and isfinite(value):
                     gauge("edge_outbox_"+key, "Outbox " + key.replace("_", " ") + ".", value)
         if diagnostics:
+            if "recovery_phase" in diagnostics:
+                gauge("edge_recovery_hold", "Paper recovery blocks new financial writes and delivery.",
+                      int(diagnostics["recovery_phase"] != "OPEN"))
             tracing, backup, monitor = (diagnostics[k] for k in ("tracing", "backup", "surveillance"))
             gauge("edge_otel_enabled", "Local OTLP tracing configured.", int(tracing["enabled"]))
             for result in ("exported", "failed"):

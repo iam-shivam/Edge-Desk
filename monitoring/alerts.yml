@@ -1,6 +1,13 @@
 groups:
   - name: paper-operations
     rules:
+      - alert: EdgeDeskRecoveryHold
+        expr: 'edge_recovery_hold{job="edgedesk"} == 1'
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Recovery hold still active. Review the paper book before resuming"
       - alert: EdgeDeskUnavailable
         expr: 'up{job="edgedesk"} == 0'
         for: 1m

@@ -7,7 +7,7 @@ from threading import Event, Thread
 
 from sqlalchemy import MetaData, Table, select
 
-from edgedesk.operations import financial_events
+from edgedesk.operations import financial_events, interlock
 from edgedesk.trading import paper_store
 from edgedesk.settlement import posttrade
 from edgedesk.market.research import IST
@@ -121,6 +121,7 @@ class PostTradeStore:
         """Use the caller's account transaction. A preview validates without posting."""
         fingerprint = _hash([op, params])
         paper = self._paper(db, book)
+        interlock.require_open(db, self.source)
         previous, history, records = self._history(db)
         clock = book.clock().astimezone(IST)
         today = clock.date().isoformat()

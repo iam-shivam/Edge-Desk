@@ -199,6 +199,8 @@ class UpgradeTests(unittest.TestCase):
         # The 0003 producer predates the SQL outbox. Disable publication only
         # while seeding this legacy fixture. The real upgrade must index it.
         with patch.object(command, "upgrade", side_effect=lambda cfg, rev: upgrade(cfg, "0003_replay")), \
+                patch("edgedesk.operations.interlock.initialize"), \
+                patch("edgedesk.operations.interlock.require_open"), \
                 patch("edgedesk.operations.financial_events.paper"):
             book.start()
             book.submit("before", dict(action="order", symbol="INFY", side="BUY", qty=2, kind="MARKET"))

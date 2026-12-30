@@ -252,6 +252,8 @@ class MigrationTests(unittest.TestCase):
                 # Simulate the original writer only for these 0001 records.
                 with patch("edgedesk.trading.paper_store.migrations.upgrade",
                            side_effect=lambda cfg, target: upgrade(cfg, "0001_paper")), \
+                        patch("edgedesk.operations.interlock.initialize"), \
+                        patch("edgedesk.operations.interlock.require_open"), \
                         patch("edgedesk.operations.financial_events.paper"):
                     old.start()
                     buy = dict(action="order", symbol="INFY", side="BUY", kind="MARKET", qty=2)

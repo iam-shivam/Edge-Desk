@@ -30,7 +30,8 @@ class MonitoringTests(unittest.TestCase):
         self.assertEqual(team["metrics_path"],"/api/v1/ops/metrics")
         self.assertEqual(team["static_configs"][0]["targets"],["127.0.0.1:8787"])
         rules = read("alerts.yml")["groups"][0]["rules"]
-        self.assertEqual(len(set(r["alert"] for r in rules)),7)
+        self.assertEqual(len(set(r["alert"] for r in rules)),8)
+        self.assertIn("EdgeDeskRecoveryHold", {r["alert"] for r in rules})
         self.assertTrue(all(r["for"] and 'job="edgedesk"' in r["expr"] for r in rules))
         otlp = read("otel-collector.yml")
         self.assertEqual(otlp["receivers"]["otlp"]["protocols"]["http"]["endpoint"],"127.0.0.1:4318")

@@ -4,11 +4,25 @@ evaluation_interval: 15s
 tests:
   - interval: 15s
     input_series:
+      - series: 'edge_recovery_hold{job="edgedesk",instance="desk"}'
+        values: '1+0x24 0+0x9'
       - series: 'edge_outbox_dead{job="edgedesk",instance="desk"}'
         values: '1+0x4 0+0x5'
       - series: 'edge_backup_verified{job="edgedesk",instance="desk"}'
         values: '0+0x65 1+0x10'
     alert_rule_test:
+      - eval_time: 5m
+        alertname: EdgeDeskRecoveryHold
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: desk
+              job: edgedesk
+            exp_annotations:
+              summary: Recovery hold still active. Review the paper book before resuming
+      - eval_time: 7m
+        alertname: EdgeDeskRecoveryHold
+        exp_alerts: []
       - eval_time: 15s
         alertname: EdgeDeskDeadLetters
         exp_alerts: []

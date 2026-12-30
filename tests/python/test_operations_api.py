@@ -72,8 +72,10 @@ class HistoryTests(unittest.TestCase):
 
     def test_upgrade_preserves_old_balances_and_approval_links_once(self):
         upgrade = command.upgrade
-        # Build a genuine 0007 schema and use the existing stores without the new publisher.
+        # Revision 0007 predates both the publisher and the recovery interlock.
         with patch("edgedesk.trading.paper_store.migrations.upgrade", lambda cfg, rev:upgrade(cfg, "0007_approvals")), \
+                patch("edgedesk.operations.interlock.initialize"), \
+                patch("edgedesk.operations.interlock.require_open"), \
                 patch("edgedesk.operations.outbox.enqueue"):
             self.book.start()
             self.settlement.start()

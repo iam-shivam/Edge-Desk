@@ -39,6 +39,8 @@ READ = {
     "/api/v1/keys": ALL, "/api/v1/usage": ALL, "/api/v1/workspaces": ALL,
     "/api/v1/ops/overview": MONITOR, "/api/v1/ops/metrics": MONITOR,
     "/api/v1/ops/events": MONITOR,
+    "/api/v1/ops/resilience": MONITOR,
+    "/api/v1/ops/resilience/receipt": CONTROL,
     "/api/state": ALL, "/api/health": ALL, "/api/nse": ALL,
     "/api/v1/paper": BOOK, "/api/v1/paper/reconcile": BOOK,
     "/api/v1/posttrade": BOOK, "/api/v1/stream": BOOK, QUEUE: BOOK,
@@ -91,6 +93,8 @@ def permitted(method, path, role):
             return role in BOOK
         return role in READ.get(path, ())
     if method == "POST":
+        if path == "/api/v1/ops/resilience/decision":
+            return role in CONTROL
         if re.fullmatch(r"/api/v1/corporate-actions/[1-9][0-9]*/(amend|freeze|reconcile)", path):
             return role in SETTLE
         if re.fullmatch(r"/api/v1/corporate-actions/[1-9][0-9]*/(approve|return|cancel|process)", path):

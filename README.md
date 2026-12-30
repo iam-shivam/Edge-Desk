@@ -2,6 +2,10 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Reliability centre
+
+Open [Reliability centre](Sample.html#resilience) to inspect a fictional missing fill and compare recovery evidence. The [recovery controls and release checks](docs/RESILIENCE.md) guide covers account holds, independent review and eight isolated failure scenarios. With the test dependencies installed, run `python -B -m edgedesk.diagnostics.resilience --output local/resilience.json` and choose **Open test report**. Docker is optional.
+
 ## Monitoring and recovery
 
 Open [System health](Sample.html#health) to preview trace export, backup age and worker health. The [native monitoring guide](docs/MONITORING.md) covers OpenTelemetry, Prometheus, Grafana and metrics-only Team Desk keys. To rehearse a restart with fictional orders, run `python -B -m edgedesk.operations.recovery drill` in the paper environment. See [backup, verification and recovery](docs/RECOVERY.md) before upgrading an existing SQLite or PostgreSQL book. Docker remains optional.

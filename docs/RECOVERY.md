@@ -53,6 +53,8 @@ The [custom-format dump](https://www.postgresql.org/docs/16/app-pgdump.html) cov
 
 ## Operating procedure
 
+Before running the restored account, review the [receipt and recovery hold procedure](RESILIENCE.md). Start an isolated restored copy with `--recovery-hold` to pause orders, settlement and outbox delivery before workers start. Keep a current receipt outside the backup before any incident.
+
 - Run **backup** regularly with Windows Task Scheduler or cron using the same project directory, virtual environment and private vault settings as the operator. Monitor the exit status and the age of the last verified backup. The supplied Prometheus alert uses 24 hours as a configurable example. A scheduled backup does not guarantee a particular recovery point.
 - The tool never automatically deletes successful archives. Set a retention policy for the storage location, monitor free space and retain an independently tested copy before expiring older ones.
 - The backup covers the SQL paper stores. Keep deployment configuration, bot state, service credentials, dashboard provisioning and external inputs in separate protected backups. Redis is a projection. Keep live feeds and message dispatch stopped during validation.

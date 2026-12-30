@@ -173,7 +173,8 @@ def monitor(store, stop):
 
 def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk_worker=True,
                run_experiment_worker=True, *, team=False, workspace="default", run_outbox_worker=True,
-               run_close_worker=True, _hub=None, _target=("home", "main"), _slot=None, otlp_endpoint=""):
+               run_close_worker=True, _hub=None, _target=("home", "main"), _slot=None, otlp_endpoint="",
+               recovery_hold=False):
     """Use one worker and one account namespace per source. Never send orders."""
     if source not in ("demo", "public", "monetry", "kite"):
         raise ValueError("Invalid research source")
@@ -210,7 +211,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                                   workspace=workspace, run_risk_worker=run_risk_worker,
                                   run_experiment_worker=run_experiment_worker,
                                   run_outbox_worker=run_outbox_worker,
-                                  _hub=hub, _target=target, _slot=slot, otlp_endpoint=otlp_endpoint)
+                                  _hub=hub, _target=target, _slot=slot, otlp_endpoint=otlp_endpoint,
+                                  recovery_hold=recovery_hold)
             hub = workspace_api.Hub(tenant_directory.Directory(identity, workspace, store.clock), child)
         prefix = tenant_directory.route(*_target).rstrip("/")
         if bus is None:
@@ -284,6 +286,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         await run_in_threadpool(trades.start)
         await run_in_threadpool(daily.servicing.start)
         await run_in_threadpool(queue.start)
+        if recovery_hold:
+            await run_in_threadpool(app.state.control.startup_hold)
         worker = None
         trade_worker.start()
         try:
@@ -814,6 +818,8 @@ def main():
     parser.add_argument("--host", choices=("127.0.0.1", "0.0.0.0"), default="127.0.0.1")
     parser.add_argument("--source", choices=("demo", "public", "kite", "monetry"), default="demo")
     parser.add_argument("--team", action="store_true", help="Require sign-in and dual approval")
+    parser.add_argument("--recovery-hold", action="store_true",
+                        help="Pause orders, settlement and delivery before starting workers")
     parser.add_argument("--workspace", default="default", help="Independent local team database or PostgreSQL schema")
     setup = parser.add_mutually_exclusive_group()
     setup.add_argument("--init-admin", action="store_true", help="Enroll the first administrator and exit")
@@ -829,6 +835,7 @@ def main():
         if args.init_admin:
             raise SystemExit(0)
         application = create_app(args.source, team=args.team, workspace=args.workspace,
+                                 recovery_hold=args.recovery_hold,
                                  otlp_endpoint=os.getenv("EDGE_OTLP_ENDPOINT", ""))
     except ValueError as exc:
         parser.error(str(exc))

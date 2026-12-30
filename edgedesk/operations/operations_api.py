@@ -5,9 +5,12 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Header, HTTPException, Path, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
 
+from edgedesk.operations.interlock import CONTROL
 from edgedesk.operations.observability import CONTENT_TYPE
 from edgedesk.operations.recovery import read_status
+from edgedesk.operations.recovery_control import RecoveryControl
 from edgedesk.trading.paper_store import Conflict
 
 BASE = "/api/v1/ops"
@@ -20,6 +23,12 @@ Sequence = Annotated[int, Query(ge=0, le=2**63-1)]
 class Reason(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
     note: str = Field(min_length=5, max_length=200)
+
+
+class RecoveryDecision(Reason):
+    action: Literal["hold", "check", "return", "resume"]
+    version: int = Field(ge=0, le=2**63-1)
+    receipt: dict | None = None
 
 
 def alerts(summary, telemetry, workers):
@@ -56,9 +65,39 @@ def router(app, store, token):
     routes = APIRouter(prefix=BASE)
     state = app.state
     queue, telemetry = state.outbox, state.telemetry
+    state.control = control = RecoveryControl(store, state.posttrade, queue, team=state.team)
+
+    def operator(request):
+        return request.state.user["username"] if state.team else "personal"
+
+    @routes.get("/resilience")
+    def readiness(request: Request):
+        return dict(control.status(), csrf=token, viewer=operator(request))
+
+    @routes.get("/resilience/receipt")
+    def receipt():
+        try:
+            return control.checkpoint()
+        except ValueError as exc:
+            raise HTTPException(409, "Cannot issue a receipt. Check the hold and financial audit.") from exc
+
+    @routes.post("/resilience/decision")
+    def decide(request: Request, body: RecoveryDecision, key: Key):
+        try:
+            result = control.decide(operator(request), key, **body.model_dump())
+        except Conflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if result["phase"] == "OPEN":
+            state.outbox_worker.wake()
+        return dict(result, csrf=token, viewer=operator(request))
 
     def signals():
+        with store.engine.connect() as db:
+            phase = db.scalar(select(CONTROL.c.phase).where(CONTROL.c.account == store.source))
         return dict(tracing=telemetry.traces.status(), backup=read_status(store.engine.url),
+                    recovery_phase=phase or "BLOCKED",
                     surveillance=state.intelligence.monitor.health())
 
     @routes.get("/overview")

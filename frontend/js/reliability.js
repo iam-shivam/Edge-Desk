@@ -82,7 +82,7 @@ const reliabilityDesk=(()=>{
  function top(s){
   const d=s.data
   const info=live()?badge(d.source)+'<small>'+esc(d.storage)+' · '+stamp(d.as_of)+' IST</small>':badge('Fictional example','due')
-  const links=Object.keys(names).filter(i=>+i!==s.page).map(i=>nav(i,names[i])).join('')
+  const links=Object.keys(names).filter(i=>+i!==s.page).map(i=>nav(i,names[i])).join('')+nav(45,'Reliability centre')
   const auto=live()&&s.page!==26?`<label class="rl-poll"><input type="checkbox" id="rel-auto" ${s.auto?'checked':''}> Every 10 seconds</label>`:''
   return `<div class="row ops-top">${actions(info)}${actions(links+auto+(live()?button('refresh','Refresh'):''))}</div>
    ${!live()?notice('Read-only fictional example. Start <code>PaperDesk.cmd</code> to inspect local events and services.') :''}`
@@ -244,6 +244,8 @@ const reliabilityDesk=(()=>{
      'Verified '+stamp(b.timestamp)+' IST':'No verified backup receipt',old?'down':''),
     fact('Restore check',b.verified?ms(b.verify_seconds*1000):'—',b.verified?
      metric(b.files)+(b.files===1?' file · ':' files · ')+n(b.bytes/1048576,2)+' MiB':'Use the local recovery tool')])+
+   (d.diagnostics.recovery_phase&&d.diagnostics.recovery_phase!=='OPEN'?
+    '<p class="down">Recovery hold active. Review the account in Reliability centre.</p>':'')+
    (old?'<p class="down">Last verified backup is over 24 hours old.</p>':'')+
    '<small>Prometheus reads <code>/api/v1/ops/metrics</code>. Age starts when the last verified backup began. Verify it again before restoring.</small>'+
    '<details class="rl-drill"><summary>Practice recovery</summary><p>Run in your project folder to restore a disposable paper account and measure the time to restart.</p>'+

@@ -11,7 +11,7 @@ from alembic.config import Config
 from sqlalchemy import MetaData, Table, URL, create_engine, select, text
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 
-from edgedesk.operations import financial_events, tracing
+from edgedesk.operations import financial_events, interlock, tracing
 from edgedesk.trading import oms_core
 from edgedesk.trading import paper_seed
 from edgedesk.trading.exchange_journal import ExchangeJournal
@@ -146,6 +146,7 @@ class PaperStore:
             state = paper_seed.initialize(genesis, at)
             db.execute(self.accounts.insert().values(account=self.source, revision=0,
                                                        updated=at, snapshot=state))
+            interlock.initialize(db, self.source)
             self._record(db, 0, "genesis", at, genesis, {}, True, state["journal"])
 
     def _record(self, db, revision, key, at, cmd, receipt, accepted, entries):
@@ -187,6 +188,7 @@ class PaperStore:
     def submit_in(self, db, key, cmd, *, preview=False, market=None, observed=None):
         """Use the caller's account transaction. A preview validates without posting."""
         row = self._row(db, True)
+        interlock.require_open(db, self.source)
         at = self.clock().isoformat()
         seen = db.execute(select(self.events).where(
             self.events.c.account == self.source, self.events.c.intent == key)).mappings().first()
