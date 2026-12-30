@@ -40,6 +40,7 @@ READ = {
     "/api/v1/ops/overview": MONITOR, "/api/v1/ops/metrics": MONITOR,
     "/api/v1/ops/events": MONITOR,
     "/api/v1/ops/resilience": MONITOR,
+    "/api/v1/ops/deployments": MONITOR,
     "/api/v1/ops/resilience/receipt": CONTROL,
     "/api/state": ALL, "/api/health": ALL, "/api/nse": ALL,
     "/api/v1/paper": BOOK, "/api/v1/paper/reconcile": BOOK,

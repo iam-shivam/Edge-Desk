@@ -142,7 +142,7 @@ const resilienceDesk=(()=>{
   let d,overview,loaded,preview=!active,busy=false
   const header=()=>`<div class="row ops-top"><div>${active?badge(overview.storage)+' '+badge(overview.source):badge('Fictional example','due')}
    <small> · Last ${overview.telemetry.window_seconds} s of HTTP traffic</small></div>
-   <div class="rs-tools">${nav(27,'System health')}${nav(26,'Recovery centre')}${active?btn('refresh','Refresh'):''}</div></div>`
+   <div class="rs-tools">${nav(27,'System health')}${nav(26,'Recovery centre')}${nav(46,'Deployments')}${active?btn('refresh','Refresh'):''}</div></div>`
   function draw(message=''){
    if(!el.isConnected)return
    el.innerHTML=`<div role="alert"></div>${header()}${message?`<p role="status">${esc(message)}</p>`:''}

@@ -1,5 +1,6 @@
 """Role-protected inspection of the durable event queue and local runtime."""
 from datetime import datetime, timezone
+import json
 import time
 from typing import Annotated, Literal
 
@@ -69,6 +70,28 @@ def router(app, store, token):
 
     def operator(request):
         return request.state.user["username"] if state.team else "personal"
+
+    @routes.get("/deployments")
+    def deployments():
+        # Only the staging runner supplies this path. No client path or shell commands.
+        path = getattr(state, "deployment_file", None)
+        if path is None:
+            return dict(managed=False)
+        try:
+            if path.stat().st_size > 131072:
+                raise ValueError()
+            data = json.loads(path.read_bytes())
+            if data["format"] != "edge-deployments-1" or data["active"]["slot"] != state.deployment_slot:
+                raise ValueError()
+            keys = ("version","commit","slot","sha256","schema","activated","revision","postings","isolated")
+            def release(row):
+                return {k:row[k] for k in keys} if row else None
+            fields = ("time","action","status","version","commit","reason","seconds")
+            return dict(managed=True, format=data["format"], active=release(data["active"]),
+                        previous=release(data["previous"]),
+                        history=[{k:r[k] for k in fields} for r in data["history"][:30]])
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(503, "Cannot verify the deployment record.") from exc
 
     @routes.get("/resilience")
     def readiness(request: Request):

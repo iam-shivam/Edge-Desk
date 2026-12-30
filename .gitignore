@@ -1,5 +1,14 @@
 # Local settings, downloaded tools and authentication material
 local/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+crash.log
+.stage/
+*.release.json
 tools/
 .env
 .env.*

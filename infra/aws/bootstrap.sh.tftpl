@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+umask 027
+dnf install -y python3.11 python3.11-pip
+command -v aws >/dev/null
+id edgepaper >/dev/null 2>&1 || useradd --system --home-dir /var/lib/edge-paper --shell /sbin/nologin edgepaper
+install -d -o edgepaper -g edgepaper -m 0700 /var/lib/edge-paper
+install -d -m 0755 /opt/edge-manager
+printf '%s' '${manager}' | base64 -d | gzip -dc >/opt/edge-manager/release.py
+printf '%s' '${wrapper}' | base64 -d | gzip -dc >/opt/edge-manager/host.sh
+printf '%s' '${unit}' | base64 -d >/etc/systemd/system/edgedesk.service
+printf 'BUCKET=%s\nREGION=%s\n' '${bucket}' '${region}' >/opt/edge-manager/settings
+chmod 0644 /opt/edge-manager/release.py /etc/systemd/system/edgedesk.service
+chmod 0700 /opt/edge-manager/host.sh
+systemctl daemon-reload
+systemctl enable --now amazon-ssm-agent

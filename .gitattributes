@@ -1,0 +1,6 @@
+deploy/*.sh text eol=lf
+deploy/*.service text eol=lf
+infra/aws/*.tftpl text eol=lf
+infra/aws/*.tf text eol=lf
+infra/aws/**/*.hcl text eol=lf
+infra/aws/.terraform.lock.hcl text eol=lf

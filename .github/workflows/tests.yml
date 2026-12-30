@@ -71,10 +71,54 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  package:
+    name: Build and rehearse paper release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-test.txt
+      - name: Check deployment controls and package the committed application
+        env:
+          EDGE_REQUIRE_API: "1"
+        run: |
+          python -B -m unittest -v tests.python.test_deployments
+          mkdir -p local
+          python -B deploy/release.py build --output local/edge.zip > local/release.json
+          python -B deploy/rehearse.py --bundle local/edge.zip --receipt local/release.json --output local/staging.release.json
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.13.5
+          terraform_wrapper: false
+      - name: Validate Terraform using a mocked provider
+        env:
+          AWS_EC2_METADATA_DISABLED: "true"
+        run: |
+          terraform -chdir=infra/aws fmt -check -recursive
+          terraform -chdir=infra/aws init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra/aws validate
+          terraform -chdir=infra/aws test
+          bash -n deploy/host.sh
+          bash -n infra/aws/bootstrap.sh.tftpl
+      - uses: actions/upload-artifact@v7
+        with:
+          name: edge-release
+          path: |
+            local/edge.zip
+            local/release.json
+            local/staging.release.json
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     name: Release quality gate
     if: always()
-    needs: [test, paper, resilience]
+    needs: [test, paper, resilience, package]
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -83,10 +127,11 @@ jobs:
           OFFLINE: ${{ needs.test.result }}
           INTEGRATION: ${{ needs.paper.result }}
           RESILIENCE: ${{ needs.resilience.result }}
+          PACKAGING: ${{ needs.package.result }}
         run: |
-          printf '### Release checks\n\n- Offline matrix %s\n- Integration %s\n- Resilience %s\n' \
-            "$OFFLINE" "$INTEGRATION" "$RESILIENCE" >> "$GITHUB_STEP_SUMMARY"
-          [[ "$OFFLINE" == success && "$INTEGRATION" == success && "$RESILIENCE" == success ]]
+          printf '### Release checks\n\n- Offline matrix %s\n- Integration %s\n- Resilience %s\n- Packaging %s\n' \
+            "$OFFLINE" "$INTEGRATION" "$RESILIENCE" "$PACKAGING" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$OFFLINE" == success && "$INTEGRATION" == success && "$RESILIENCE" == success && "$PACKAGING" == success ]]
 
   paper:
     name: Paper Desk / SQLite, PostgreSQL 16 and Redis Streams
@@ -207,10 +252,11 @@ jobs:
           trap 'docker compose down' EXIT
           docker compose config --quiet
           docker compose up --build --wait --wait-timeout 150
-          for asset in / /app.js /style.css /trades.js /trades.css /servicing.js /servicing.css /benchmark.js /resilience.js /resilience.css; do
+          for asset in / /app.js /style.css /trades.js /trades.css /servicing.js /servicing.css /benchmark.js /resilience.js /resilience.css /deployments.js /deployments.css; do
             curl -fsS "http://127.0.0.1:8787$asset" -o /dev/null
           done
           curl -fsS http://127.0.0.1:8787/api/v1/health
+          curl -fsS http://127.0.0.1:8787/api/v1/ops/deployments | python -c "import json, sys; assert json.load(sys.stdin) == {'managed': False}"
           curl -fsS http://127.0.0.1:8787/api/v1/ops/overview | python -c "import json, sys; q=json.load(sys.stdin)['outbox']; assert q['worker']['alive'] and q['total'] >= 1"
           curl -fsS http://127.0.0.1:8787/api/v1/risk | python -c "import json, sys; assert json.load(sys.stdin)['worker']"
           curl -fsS http://127.0.0.1:8787/api/v1/replay | python -c "import json, sys; assert json.load(sys.stdin)['demo']['INFY']"

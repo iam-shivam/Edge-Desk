@@ -2,6 +2,10 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Paper releases and rollback
+
+Open [Deployments](Sample.html#deployments) to compare releases, filter failed attempts and inspect rollback eligibility. In a Git checkout with `requirements-test.txt` installed, run `python -B deploy/rehearse.py --output local/rehearsal.release.json` and choose **Open report**. The rehearsal uses a disposable SQLite account and verifies a rollback after a paper trade. The [deployment guide](docs/DEPLOYMENTS.md) covers the local service, GitHub Actions, protected AWS staging and Terraform tests. Docker and AWS are optional.
+
 ## Reliability centre
 
 Open [Reliability centre](Sample.html#resilience) to inspect a fictional missing fill and compare recovery evidence. The [recovery controls and release checks](docs/RESILIENCE.md) guide covers account holds, independent review and eight isolated failure scenarios. With the test dependencies installed, run `python -B -m edgedesk.diagnostics.resilience --output local/resilience.json` and choose **Open test report**. Docker is optional.

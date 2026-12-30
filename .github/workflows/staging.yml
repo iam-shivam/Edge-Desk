@@ -1,0 +1,72 @@
+name: Paper staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Staging operation
+        type: choice
+        options: [status, deploy, rollback]
+        default: status
+        required: true
+      expected:
+        description: Current slot from the latest status report, or empty for a new host
+        type: string
+        default: empty
+        required: true
+      run_id:
+        description: Successful Offline checks push run ID for this main commit, required to deploy
+        type: string
+        required: false
+
+permissions: {}
+
+concurrency:
+  group: edge-paper-staging
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/main' && vars.EDGE_AWS_ENABLED == 'true'
+    environment: paper-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    env:
+      EDGE_OPERATION: ${{ inputs.action }}
+      EDGE_EXPECTED: ${{ inputs.expected }}
+      EDGE_RUN_ID: ${{ inputs.run_id }}
+      EDGE_AWS_INSTANCE: ${{ vars.EDGE_AWS_INSTANCE }}
+      EDGE_AWS_DOCUMENT: ${{ vars.EDGE_AWS_DOCUMENT }}
+      EDGE_AWS_BUCKET: ${{ vars.EDGE_AWS_BUCKET }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify request and CI run before obtaining cloud credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I deploy/dispatch.py check
+      - uses: actions/download-artifact@v8
+        if: inputs.action == 'deploy'
+        with:
+          name: edge-release
+          path: artifact
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+      - uses: aws-actions/configure-aws-credentials@v6.3.3
+        with:
+          role-to-assume: ${{ vars.EDGE_AWS_ROLE }}
+          aws-region: ${{ vars.EDGE_AWS_REGION }}
+          role-session-name: edge-${{ github.run_id }}
+      - name: Run the restricted staging document and wait for readiness
+        run: python3 -I deploy/dispatch.py apply
+      - uses: actions/upload-artifact@v7
+        with:
+          name: staging-status-${{ github.run_id }}-${{ github.run_attempt }}
+          path: staging.release.json
+          if-no-files-found: error
+          retention-days: 14

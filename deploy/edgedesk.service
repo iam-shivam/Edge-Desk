@@ -1,0 +1,28 @@
+[Unit]
+Description=Edge Desk private paper staging
+After=network.target
+ConditionPathExists=/var/lib/edge-paper/status.json
+
+[Service]
+Type=simple
+User=edgepaper
+Group=edgepaper
+WorkingDirectory=/var/lib/edge-paper
+ExecStart=/usr/bin/python3.11 -I -B /opt/edge-manager/release.py serve --root /var/lib/edge-paper --port 8788
+Restart=on-failure
+RestartSec=6
+TimeoutStopSec=45
+KillMode=control-group
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/edge-paper
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target
