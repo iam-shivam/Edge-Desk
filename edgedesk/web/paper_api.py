@@ -373,7 +373,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     app.state.stream = stream
     app.state.exchange = exchange
     app.include_router(exchange_api.router(exchange, trades, token))
-    app.include_router(fix_api.router(token, enabled=source == "demo" and not store.scanner))
+    app.include_router(fix_api.router(token, enabled=source == "demo" and not store.scanner,
+                                      engine=store.engine, account=store.source))
     app.include_router(algorithm_api.router(exchange, trades, token))
     app.include_router(routing_api.router(exchange.hub, trades, token))
     app.state.intelligence = intelligence

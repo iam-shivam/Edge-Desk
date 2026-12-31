@@ -14,7 +14,7 @@ from subprocess import TimeoutExpired
 from time import monotonic, time
 from uuid import uuid4
 
-from sqlalchemy import MetaData, Table, URL, select, text
+from sqlalchemy import MetaData, Table, URL, inspect, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from edgedesk.operations import recovery_pg
@@ -79,6 +79,15 @@ def inspect_book(engine):
         sources = db.scalars(text("SELECT account FROM edge_paper_accounts ORDER BY account")).all()
         if not sources or not version:
             raise ValueError("Expected an initialized Edge Desk database.")
+        # Older backups predate the optional FIX tables. Validate every active
+        # checkpoint in newer books without starting a session or writing data.
+        from edgedesk.trading.fix_store import Book, sessions, frames
+        schema = set(inspect(db).get_table_names())
+        if {sessions.name, frames.name} & schema:
+            if not {sessions.name, frames.name} <= schema:
+                raise ValueError("Incomplete FIX schema.")
+            for row in db.execute(select(sessions)).mappings():
+                Book.load(db, (row["account"], row["owner"]), row)
         meta = MetaData()
         accounts, events, postings, queue, audit = [
             Table("edge_" + name, meta, autoload_with=db, resolve_fks=False)

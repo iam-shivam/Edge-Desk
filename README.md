@@ -6,7 +6,9 @@ A personal Python dashboard for comparing Indian equities, monitoring index opti
 
 Double-click `TestFIX.cmd` or run `python -B -m edgedesk.trading.fix_gateway demo --quiet` with Python 3.11+. A local TCP client places a fictional 100-share order, receives fills of 40 and 10, then cancels the remaining 50. The test requires only Python.
 
-For the interactive version, start `PaperDesk.cmd` and open [FIX gateway](http://127.0.0.1:8787/#fix). Choose **Log on**, **Send paper buy**, **Send simulated flow** and **Cancel**. Inspect the FIX fields and verify the reserved cash returns to zero. Each simulation has a separate in-memory book. The [offline walkthrough](Sample.html#fix) and [protocol guide](docs/FIX_GATEWAY.md) cover the supported messages and limits. No live broker, Docker or AWS account is needed.
+Start `PaperDesk.cmd` and open [FIX gateway](http://127.0.0.1:8787/#fix). Choose **Log on** and **Send paper buy**. Restart the app and verify the same 40 shares and working order. Choose **Send simulated flow** and **Cancel** to reach two matched fills, 50 shares and zero reserved cash. Each trader's simulation is saved separately from the main paper account.
+
+Select **Simulate connection failure** for an independent TCP exercise. A temporary SQLite broker disconnects after committing a fill. The client reconnects, retrieves the missing report and checks that the replay leaves the ledger unchanged. With the Paper Desk dependencies installed, use `python -B -m edgedesk.trading.fix_gateway recover` for the same test. The [protocol guide](docs/FIX_GATEWAY.md) and [offline walkthrough](Sample.html#fix) cover the controls and limits. Paper trading only. Docker and AWS are optional.
 
 ## Signed releases and deployment approvals
 

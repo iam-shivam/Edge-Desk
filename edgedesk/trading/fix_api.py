@@ -1,14 +1,16 @@
-"""Per-user, in-memory paper FIX sessions. No broker configuration or account writes."""
+"""Per-user, durable paper FIX sessions. No broker configuration or account writes."""
 import asyncio
 from threading import Lock
-from time import monotonic
+from time import time
 from typing import Annotated, Literal
 from uuid import uuid4
 
+from sqlalchemy.exc import SQLAlchemyError
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from edgedesk.trading import fix_gateway as gateway, fix_wire as wire
+from edgedesk.trading.fix_store import Damaged, Store
 from edgedesk.trading.fix_broker import money
 
 BASE = "/api/v1/paper/fix"
@@ -88,64 +90,85 @@ def message(session, cmd):
     return "G" if cmd.original else "D", tags
 
 
-class Desk:
-    def __init__(self):
-        self.reset()
-
-    def reset(self):
-        self.id = uuid4().hex
-        self.session = gateway.Session()
-        self.seen = {}
-        self.touched = monotonic()
-
-    def act(self, cmd, key):
-        payload = cmd.model_dump()
-        if key in self.seen:
-            if payload != self.seen[key]:
-                raise HTTPException(409, "Use a different idempotency key for a different action.")
-            return True
-        if cmd.session != self.id or cmd.expected != self.session.incoming:
-            raise HTTPException(409, "Simulation changed or expired. Refresh before continuing.")
-        if cmd.action == "reset":
-            self.reset()
-        else:
-            required = "NEW" if cmd.action == "logon" else "ACTIVE"
-            if self.session.stage != required:
-                raise HTTPException(409, "Check the session state before sending this message.")
-            kind, fields = message(self.session, cmd)
-            self.session.receive(wire.encode(kind, self.session.incoming, fields))
-        self.seen[key] = payload
-        return False
+def act(book, cmd, key):
+    payload = cmd.model_dump()
+    if key in book.seen:
+        if payload != book.seen[key]:
+            raise HTTPException(409, "Use a different idempotency key for a different action.")
+        return True
+    session = book.session
+    if cmd.session != book.id or cmd.expected != session.incoming:
+        raise HTTPException(409, "Simulation changed or expired. Refresh before continuing.")
+    if cmd.action == "reset":
+        book.reset()
+    else:
+        required = "NEW" if cmd.action == "logon" else "ACTIVE"
+        if session.stage != required:
+            raise HTTPException(409, "Check the session state before sending this message.")
+        kind, fields = message(session, cmd)
+        session.receive(wire.encode(kind, session.incoming, fields))
+    book.seen[key] = payload
+    return False
 
 
-def router(token, enabled):
+def router(token, enabled, engine=None, account="demo"):
     routes = APIRouter(prefix=BASE)
-    # One registry per FastAPI app (including each workspace sub-app).
-    desks = {}
-    lock = Lock()
+    store = Store(engine, account)
+    instance = uuid4().hex
     testing = Lock()
 
     def scope(request):
         if not enabled:
             raise HTTPException(403, "Start the simulator with the demo source.")
         principal = request.state.user
-        return principal["id"] if principal else "personal"
+        return str(principal["id"]) if principal else "personal"
 
     def result(request, body=None, key=None):
         owner = scope(request)
-        with lock:
-            tick = monotonic()
-            for user in list(desks):
-                if tick - desks[user].touched >= IDLE:
-                    del desks[user]
-            if owner not in desks:
-                if len(desks) >= 32:
-                    raise HTTPException(429, "All simulated sessions are in use. Try again later.")
-                desks[owner] = Desk()
-            desk = desks[owner]
-            desk.touched = tick
-            replayed = desk.act(body, key) if body else False
-            return dict(mode="paper", session=desk.id, csrf=token, replayed=replayed, **desk.session.snapshot())
+
+        def update(book):
+            now = int(time())
+            if now - book.touched >= IDLE:
+                if body:
+                    raise HTTPException(409, "Session lease expired. Refresh to resume.")
+                book.id, book.touched = uuid4().hex, now
+            if book.process != instance:
+                if book.process:
+                    book.restarts += 1
+                book.session.recover_delivery()
+            replayed = act(book, body, key) if body else False
+            book.process = instance
+            if body and not replayed:
+                book.touched = now
+            return replayed
+
+        try:
+            book, replayed = store.run(owner, update)
+        except (Damaged, SQLAlchemyError) as exc:
+            raise HTTPException(503, "FIX storage unavailable or inconsistent. Verify the backup before recovery.") from exc
+        view = book.session.snapshot()
+        view["recovery"].update(persistent=True, restores=book.restarts, revision=book.revision, instance=instance)
+        return dict(mode="paper", session=book.id, csrf=token, replayed=replayed, **view)
+
+    @routes.get("/revision")
+    def revision(request: Request):
+        try:
+            return {"revision": store.revision(scope(request)), "instance": instance}
+        except SQLAlchemyError as exc:
+            raise HTTPException(503, "FIX storage unavailable.") from exc
+
+    @routes.post("/recovery")
+    async def recovery(request: Request, body: StrictBody, key: Key):
+        scope(request)
+        if not testing.acquire(blocking=False):
+            raise HTTPException(409, "A loopback test is already running.")
+        try:
+            from edgedesk.trading.fix_drill import recovery_demo
+            return await asyncio.wait_for(recovery_demo(), timeout=20)
+        except (OSError, RuntimeError, ValueError, KeyError, SQLAlchemyError, asyncio.IncompleteReadError) as exc:
+            raise HTTPException(503, "Paper recovery check failed. Check storage and loopback access.") from exc
+        finally:
+            testing.release()
 
     @routes.get("")
     def read(request: Request):

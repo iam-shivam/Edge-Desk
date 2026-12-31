@@ -39,6 +39,16 @@
 .fx .fx-orders td button{padding:5px 8px;font-size:12px}
 .fx details>summary{cursor:pointer;color:#bcd0ea;font-size:13px}
 .fx .fx-subtitle{margin:0 0 14px;font-size:13px}
+.fx .fx-recon .row{flex-wrap:wrap;gap:10px}
+.fx .fx-recon h2{margin:0}
+.fx .fx-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 16px}
+.fx .fx-counts>div{padding:10px 14px;background:#0d1a28;border-radius:8px}
+.fx .fx-counts strong{display:block;font-size:17px;margin:6px 0}
+.fx .fx-counts small,.fx .fx-drill small{color:var(--mute);font-size:12px}
+.fx .fx-drill{padding:14px 16px;background:#10272d;border:1px solid #225151;border-radius:9px;margin-bottom:14px;font-size:13px;line-height:1.65}
+.fx .fx-drill strong{color:var(--a)}
+.fx .fx-drill ol{padding-left:18px;margin:10px 0}
+.fx .fx-drill .fx-line span{border:1px solid #2c5158;border-radius:5px;padding:4px 9px}
 @media(max-width:1320px){
  .fx .fx-layout{grid-template-columns:repeat(2,minmax(0,1fr))}
  .fx .fx-layout section:last-child{grid-column:1/-1}
@@ -46,7 +56,9 @@
 }
 @media(max-width:760px){
  .fx .fx-layout{grid-template-columns:1fr;gap:10px}
- .fx .fx-metrics{grid-template-columns:1fr 1fr}
+ .fx .fx-metrics,.fx .fx-counts{grid-template-columns:1fr 1fr}
+ .fx .fx-counts>div{padding:10px}
+ .fx .fx-counts strong{font-size:15px}
  .fx .fx-metrics div{padding:12px}
  .fx .fx-metrics div:nth-child(3){border-left:0}
  .fx .fx-metrics div:nth-child(n+3){border-top:1px solid var(--border)}

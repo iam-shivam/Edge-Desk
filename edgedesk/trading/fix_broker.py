@@ -65,18 +65,19 @@ class Broker:
         self.by_ticket = {}
         self.used = set()
         self.serial = 0
+        self.matches = {}
 
     def exec_id(self):
         self.serial += 1
         return f"E{self.serial:06d}"
 
-    def report(self, order, event, *, trade=None, original=None, request=None, reason=None):
+    def report(self, order, event, *, trade=None, original=None, request=None, reason=None, execution=None):
         filled, total = order["filled"], order["qty"]
         avg = (Decimal(order["value"]) / (100 * filled)) if filled else Decimal(0)
         fields = {37: order["id"], 11: request or order["client"]}
         if original:
             fields[41] = original
-        fields.update({17: "0" if event == "I" else self.exec_id(), 150: event,
+        fields.update({17: "0" if event == "I" else execution or self.exec_id(), 150: event,
                        39: STATUS[order["status"]], 55: order["symbol"], 54: order["side"], 38: total})
         if trade:
             fields.update({32: trade["qty"], 31: money(trade["price"])})
@@ -177,7 +178,13 @@ class Broker:
             item["filled"] += trade["qty"]
             item["value"] += trade["qty"] * trade["price"]
             item["status"] = "FILLED" if item["filled"] == item["qty"] else "PARTIAL"
-            output.append(self.report(item, "F", trade=trade))
+            # Capture the venue print before constructing the broker wire report.
+            execution = self.exec_id()
+            ticket = self.state["orders"][trade["order_id"]-1]
+            self.matches[execution] = dict(order=item["id"], symbol=ticket["symbol"],
+                                           side="1" if ticket["side"] == "BUY" else "2",
+                                           qty=trade["qty"], price=trade["price"], cumulative=item["filled"])
+            output.append(self.report(item, "F", trade=trade, execution=execution))
         for ticket, item in self.by_ticket.items():
             current = self.state["orders"][ticket-1]
             if current["status"] == "CANCELLED" and item["status"] != "CANCELLED":
@@ -186,6 +193,22 @@ class Broker:
         if kind == "U1":
             output.append(("U2", {11: client, 55: symbol, 58: "Simulated liquidity processed"}))
         return output
+
+    def checkpoint(self):
+        return dict(state=self.state, serial=self.serial, used=sorted(self.used), matches=self.matches,
+                    orders=list(self.by_ticket.values()),
+                    aliases={name:item["ticket"] for name,item in self.orders.items()})
+
+    @classmethod
+    def restore(cls, data):
+        broker = cls.__new__(cls)
+        broker.state, broker.serial = data["state"], data["serial"]
+        broker.matches, broker.used = data["matches"], set(data["used"])
+        broker.by_ticket = {o["ticket"]:o for o in data["orders"]}
+        broker.orders = {k:broker.by_ticket[v] for k,v in data["aliases"].items()}
+        if not oms_core.view(broker.state)["integrity"]["ok"]:
+            raise ValueError("Invalid FIX ledger.")
+        return broker
 
     def snapshot(self):
         view = oms_core.view(self.state)

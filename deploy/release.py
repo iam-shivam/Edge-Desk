@@ -172,6 +172,8 @@ def financial_state(path):
         tables = (("paper_accounts", "account"), ("paper_events", "account, revision"),
                   ("paper_postings", "account, id"), ("posttrade_events", "account, version"),
                   ("recovery_control", "account"), ("recovery_decisions", "account, version"))
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='edge_fix_sessions'").fetchone():
+            tables += (("fix_sessions", "account, owner"), ("fix_frames", "account, owner, epoch, ordinal"))
         for table, ordering in tables:
             for row in db.execute(f"SELECT * FROM edge_{table} ORDER BY {ordering}"):
                 result.update(encode([table, *row]) + b"\n")

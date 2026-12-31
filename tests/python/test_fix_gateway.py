@@ -49,7 +49,7 @@ class GatewayTests(unittest.TestCase):
         self.start()
         self.assertEqual(self.send("1", {112: "check"})[0][112], "check")
         self.assertFalse(self.send("0", {}))
-        self.assertEqual(self.send("D", {}, 10)[0][35], "5")
+        self.assertEqual(self.send("D", {}, 1000)[0][35], "5")
         self.assertEqual(self.s.stage, "CLOSED")
         with self.assertRaises(wire.ProtocolError):
             self.buy()
@@ -72,6 +72,83 @@ class GatewayTests(unittest.TestCase):
         self.assertTrue(state["integrity"]["ok"])
         self.assertEqual(self.send("F", {**cancel, 11: "late"})[0][35], "9")
         self.assertEqual(self.s.snapshot()["journal"], state["journal"])
+
+    def test_gaps_preserve_order_and_exact_duplicates_do_not_rematch(self):
+        self.start()
+        _, (_, order, _), (_, flow, _), *_ = gateway.scenario()
+        ahead = wire.encode("U1", 3, flow)
+        ask, = self.s.receive(ahead)
+        self.assertEqual(wire.payload(wire.decode(ask)), {7:"2",16:"2"})
+        self.assertEqual(self.s.receive(ahead), [])
+        self.assertEqual(self.s.snapshot()["orders"], [])
+        raw = wire.encode("D", 2, {**order, 60:wire.utc()})
+        reports = [wire.decode(b) for b in self.s.receive(wire.replay(raw))]
+        self.assertEqual([r[32] for r in reports if r.get(150) == "F"], ["40","10"])
+        self.assertEqual(self.s.incoming, 4)
+        before = copy.deepcopy(self.s.broker.checkpoint())
+        self.assertEqual(self.s.receive(wire.replay(ahead)), [])
+        self.assertEqual(self.s.stats["duplicates"], 1)
+        conflict = wire.encode("U1", 3, {**flow, 38:11}, original=wire.utc())
+        self.assertEqual(wire.decode(self.s.receive(conflict)[0])[35], "5")
+        self.assertEqual(self.s.broker.checkpoint(), before)
+
+    def test_resend_rebuilds_headers_skips_admin_and_never_posts(self):
+        self.start()
+        ack, fill = self.buy()
+        self.send("1", {112:"test"})
+        checkpoint = copy.deepcopy(self.s.broker.checkpoint())
+        nxt = self.s.outgoing
+        replay = self.send("2", {7:1,16:0})
+        self.assertEqual([r[35] for r in replay], ["4","8","8","4"])
+        self.assertEqual([r[34] for r in replay], ["1","2","3","4"])
+        self.assertEqual([r[36] for r in replay if r[35]=="4"], ["2","5"])
+        for original, repeated in zip((ack,fill), replay[1:3]):
+            self.assertEqual(repeated[43], "Y")
+            self.assertEqual(repeated[122], original[52])
+            self.assertEqual(wire.payload(original), wire.payload(repeated))
+        self.assertEqual(self.s.outgoing, nxt)
+        self.assertEqual(self.s.snapshot()["reconciliation"]["duplicates"], 1)
+        self.assertEqual(self.send("2", {7:3,16:200})[0][35], "3")
+        self.assertEqual(self.s.broker.checkpoint(), checkpoint)
+
+    def test_gap_fill_cannot_discard_a_buffered_order(self):
+        self.start()
+        order = gateway.scenario()[1][1]
+        self.send("D", order, 4)
+        reply, = self.s.receive(wire.encode("4",2,{123:"Y",36:5},original=wire.utc()))
+        self.assertEqual(wire.decode(reply)[35], "5")
+        self.assertFalse(self.s.broker.matches)
+        self.s = gateway.Session()
+        self.start()
+        self.send("D", order, 4)
+        self.s.receive(wire.encode("4",2,{123:"Y",36:4},original=wire.utc()))
+        self.assertEqual(self.s.incoming, 5)
+        self.assertEqual(self.s.snapshot()["reconciliation"]["shares"], 40)
+
+    def test_actual_wire_reconciliation_handles_missing_changed_and_unknown_fills(self):
+        self.start()
+        self.s.drop_once = True
+        _, fill = self.buy()
+        before = copy.deepcopy(self.s.broker.checkpoint())
+        compare = lambda: self.s.monitor.compare(self.s.broker.matches)
+        self.assertEqual(compare()["rows"][0]["status"], "MISSING")
+        self.s.recover_delivery()
+        self.assertEqual(compare()["gross"], 400000)
+        self.assertEqual(compare()["exceptions"], 0)
+        def altered(tags):
+            return wire.encode("8",3,{**wire.payload(fill),**tags},sender=wire.SERVER,target=wire.CLIENT)
+        self.s.monitor.observe(altered({31:"100.05"}))
+        self.assertEqual(compare()["rows"][0]["status"], "CONFLICT")
+        self.assertEqual(compare()["rows"][0]["fields"], ["price"])
+        self.s.monitor.observe(altered({17:"new-id"}))
+        self.assertEqual(compare()["exceptions"], 2)
+        self.assertIn("UNEXPECTED", {r["status"] for r in compare()["rows"]})
+        self.s.monitor = type(self.s.monitor)()
+        self.s.monitor.observe(altered({32:41,14:41}))
+        row = compare()["rows"][0]
+        self.assertEqual(row["status"], "MISMATCH")
+        self.assertEqual(set(row["fields"]), {"qty","cumulative"})
+        self.assertEqual(self.s.broker.checkpoint(), before)
 
     def test_duplicate_and_invalid_order_no_financial_effect(self):
         self.start()

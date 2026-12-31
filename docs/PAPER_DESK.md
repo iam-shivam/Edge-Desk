@@ -4,7 +4,7 @@
 
 ## FIX connectivity
 
-Open the [FIX gateway](http://127.0.0.1:8787/#fix) in demo mode to submit orders and inspect broker execution reports. The [gateway guide](FIX_GATEWAY.md) explains the private session book, the standalone loopback server and the differences from the persistent paper account.
+Open the [FIX gateway](http://127.0.0.1:8787/#fix) in demo mode to submit fictional orders and compare exchange fills with broker reports. Saved sessions use the workspace database and stay separate from the main portfolio. **Simulate connection failure** runs an independent recovery test. The [gateway guide](FIX_GATEWAY.md) covers restart, replay and the optional standalone loopback server.
 
 ## Simulated exchange
 

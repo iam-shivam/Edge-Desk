@@ -1,8 +1,6 @@
 """No live data, keys or personal book required for the gateway tests."""
 import os
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -10,7 +8,8 @@ try:
     from fastapi.testclient import TestClient
     from edgedesk.accounts import team_access
     from edgedesk.trading import fix_api
-    from edgedesk.web.paper_api import create_app, PaperStore, database_engine
+    from edgedesk.web.paper_api import create_app
+    from tests.python import test_paper_api as fixture
 except ImportError as exc:
     if os.getenv("EDGE_REQUIRE_API"):
         raise
@@ -22,13 +21,8 @@ BUY = dict(action="new", symbol="INFY", side="1", qty=100, kind="2", tif="1", pr
 
 class FixApiTests(unittest.TestCase):
     def setUp(self):
-        directory = self.enterContext(TemporaryDirectory())
-        db = database_engine(Path(directory)/"test.sqlite3")
-        self.addCleanup(db.dispose)
-        self.book = PaperStore(db)
-        app = create_app(store=self.book, run_dashboard=False, run_outbox_worker=False,
-                         run_risk_worker=False, run_close_worker=False, run_experiment_worker=False)
-        self.c = self.enterContext(TestClient(app, base_url="http://127.0.0.1:8787"))
+        fixture.PaperTests.setUp(self)
+        self.c, self.book = self.client, self.store
         self.state = self.c.get(BASE).json()
 
     def post(self, body, key, state=None):
@@ -104,8 +98,79 @@ class FixApiTests(unittest.TestCase):
             self.assertEqual(team_access.permitted("GET", BASE, role), allowed)
             self.assertEqual(team_access.permitted("POST", BASE, role), allowed)
             self.assertEqual(team_access.permitted("POST", BASE+"/probe", role), allowed)
+            self.assertEqual(team_access.permitted("GET", BASE+"/revision", role), allowed)
+            self.assertEqual(team_access.permitted("POST", BASE+"/recovery", role), allowed)
         from fastapi import FastAPI
         sample = FastAPI()
         sample.include_router(fix_api.router("token", enabled=False))
         with TestClient(sample) as c:
             self.assertEqual(c.get(BASE).status_code,403)
+            self.assertEqual(c.get(BASE+"/revision").status_code,403)
+
+    def test_new_app_restores_book_and_idempotency_key(self):
+        first = self.send({"action":"logon"}, "logon")
+        saved = self.send(BUY, "buy")
+        app = create_app(store=self.book, run_dashboard=False, run_outbox_worker=False,
+                         run_risk_worker=False, run_close_worker=False, run_experiment_worker=False)
+        with TestClient(app, base_url="http://127.0.0.1:8787") as restarted:
+            fresh = restarted.get(BASE).json()
+            self.assertEqual(fresh["recovery"]["restores"], 1)
+            self.assertEqual(fresh["session"], first["session"])
+            self.assertEqual(fresh["journal"], saved["journal"])
+            self.assertEqual(fresh["reconciliation"]["shares"], 40)
+            self.assertEqual(restarted.get(BASE+"/revision").json()["revision"], fresh["recovery"]["revision"])
+            retry = restarted.post(BASE, headers={"X-Edge-CSRF":fresh["csrf"],"Idempotency-Key":"buy"},
+                                   json=dict(session=first["session"],expected=first["incoming"],**BUY))
+            self.assertTrue(retry.json()["replayed"])
+            self.assertEqual(retry.json()["orders"], saved["orders"])
+            self.assertEqual(retry.json()["recovery"], fresh["recovery"])
+            with patch.object(fix_api, "IDLE", -1):
+                rotated = restarted.get(BASE).json()
+            self.assertNotEqual(rotated["session"],first["session"])
+            self.assertEqual(rotated["journal"],saved["journal"])
+
+    def test_recovery_drill_is_scoped_and_respects_csrf(self):
+        self.send({"action":"logon"}, "logon")
+        self.send(BUY, "buy")
+        url = BASE+"/recovery"
+        headers = {"X-Edge-CSRF":self.state["csrf"],"Idempotency-Key":"drill"}
+        self.assertEqual(self.c.post(url, json={}).status_code, 403)
+        self.assertEqual(self.c.post(url, headers=headers, json={"host":"example.org"}).status_code, 422)
+        r = self.c.post(url, headers=headers, json={})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["ok"])
+        self.assertEqual(r.json()["recovery"]["recovered"], 1)
+        self.assertEqual(self.c.get(BASE).json(), self.state)
+
+    def test_restart_repairs_only_the_report_after_interrupted_delivery(self):
+        from edgedesk.trading.fix_store import Store
+        from edgedesk.trading import fix_wire as wire
+        self.send({"action":"logon"}, "logon")
+        self.send(BUY, "buy")
+
+        def lose_report(book):
+            s = book.session
+            s.drop_once = True
+            s.receive(wire.encode("U1",s.incoming,{11:"FLOW",54:2,55:"INFY",38:10}))
+
+        saved, _ = Store(self.book.engine,"demo").run("personal",lose_report)
+        before = saved.session.snapshot()
+        self.assertEqual(before["reconciliation"]["exceptions"],1)
+        app = create_app(store=self.book, run_dashboard=False, run_outbox_worker=False,
+                         run_risk_worker=False, run_close_worker=False, run_experiment_worker=False)
+        with TestClient(app, base_url="http://127.0.0.1:8787") as restarted:
+            fresh = restarted.get(BASE).json()
+            self.assertEqual(fresh["recovery"]["recovered"],1)
+            self.assertEqual(fresh["reconciliation"]["exceptions"],0)
+            self.assertEqual(fresh["reconciliation"]["shares"],50)
+            for key in ("journal","positions","summary","incoming","outgoing"):
+                self.assertEqual(fresh[key],before[key])
+            self.assertEqual(restarted.get(BASE).json(),fresh)
+
+    def test_damaged_book_is_never_replaced(self):
+        from edgedesk.trading.fix_store import sessions
+        self.send({"action":"logon"}, "logon")
+        with self.book.engine.begin() as db:
+            db.execute(sessions.update().values(digest="bad"))
+        self.assertEqual(self.c.get(BASE).status_code,503)
+        self.assertEqual(self.post(dict(action="reset"), "clear").status_code,503)

@@ -27,8 +27,14 @@ def timestamp(value):
         raise ProtocolError("Invalid UTC timestamp.") from exc
 
 
-def encode(kind, seq, fields=None, *, sender=CLIENT, target=SERVER):
-    values = {35: kind, 49: sender, 56: target, 34: seq, 52: utc()}
+def encode(kind, seq, fields=None, *, sender=CLIENT, target=SERVER, original=None):
+    values = {35: kind, 49: sender, 56: target, 34: seq}
+    if original is not None:
+        timestamp(original)
+        values[43] = "Y"
+    values[52] = utc()
+    if original is not None:
+        values[122] = original
     for tag, value in (fields or {}).items():
         if tag in values or tag in (8, 9, 10) or type(tag) is not int or not 0 < tag < 100000:
             raise ProtocolError("Invalid or repeated tag.")
@@ -68,10 +74,25 @@ def decode(raw):
         if key in fields or key in (8, 9, 10):
             raise ProtocolError("Duplicate or misplaced tag.")
         fields[key] = value.decode("ascii")
-    if tuple(fields)[:5] != HEADER or not re.fullmatch("[1-9][0-9]{0,8}", fields[34]):
+    header = (35, 49, 56, 34, 43, 52) if 43 in fields else HEADER
+    if tuple(fields)[:len(header)] != header or not re.fullmatch("[1-9][0-9]{0,8}", fields[34]):
         raise ProtocolError("Invalid header or sequence.")
     timestamp(fields[52])
+    if fields.get(43, "N") not in ("Y", "N") or (fields.get(43) == "Y") != (122 in fields):
+        raise ProtocolError("Expected a complete retransmission header.")
+    if 122 in fields:
+        timestamp(fields[122])
     return fields
+
+
+def payload(msg):
+    return {k:v for k,v in msg.items() if k not in HEADER and k not in (43, 122)}
+
+
+def replay(raw):
+    msg = decode(raw)
+    return encode(msg[35], int(msg[34]), payload(msg), sender=msg[49], target=msg[56],
+                  original=msg.get(122, msg[52]))
 
 
 async def read_frame(reader: asyncio.StreamReader):
