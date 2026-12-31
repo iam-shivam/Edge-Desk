@@ -2,6 +2,10 @@
 
 **Paper only.** This account has fictional capital, long-only holdings, a separate order book and a double-entry ledger. No endpoint sends an order to a broker. The earlier **Paper trades** tab still shows the scanner's separate, rule-based forward tests.
 
+## FIX connectivity
+
+Open the [FIX gateway](http://127.0.0.1:8787/#fix) in demo mode to submit orders and inspect broker execution reports. The [gateway guide](FIX_GATEWAY.md) explains the private session book, the standalone loopback server and the differences from the persistent paper account.
+
 ## Simulated exchange
 
 [Market depth](MARKET_DEPTH.md) uses the same demo account, order IDs, risk limits and cash reservations as the original paper ticket. Select **Market depth** for price-time matching, ten displayed levels per side, partial fills and time-in-force policies. The original ticket continues to use the single-quote rules described below.

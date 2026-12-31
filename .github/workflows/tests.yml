@@ -205,6 +205,7 @@ jobs:
         run: >-
           python -B -m unittest -v
           tests.python.test_oms_core tests.python.test_matching tests.python.test_paper_api
+          tests.python.test_fix_gateway tests.python.test_fix_api
           tests.python.test_exchange_recovery tests.python.test_execution_quality
           tests.python.test_algorithms
           tests.python.test_routing tests.python.test_venue_policy
@@ -284,6 +285,9 @@ jobs:
           curl -fsS http://127.0.0.1:8787/api/v1/ops/governance | python -c "import json, sys; assert not json.load(sys.stdin)['report']['configured']"
           curl -fsS http://127.0.0.1:8787/governance.js -o /dev/null
           curl -fsS http://127.0.0.1:8787/governance.css -o /dev/null
+          curl -fsS http://127.0.0.1:8787/fix.js -o /dev/null
+          curl -fsS http://127.0.0.1:8787/fix.css -o /dev/null
+          curl -fsS http://127.0.0.1:8787/api/v1/paper/fix | python -c "import json, sys; desk=json.load(sys.stdin); assert desk['mode']=='paper' and desk['stage']=='NEW' and desk['integrity']['ok']"
           curl -fsS http://127.0.0.1:8787/api/v1/ops/overview | python -c "import json, sys; q=json.load(sys.stdin)['outbox']; assert q['worker']['alive'] and q['total'] >= 1"
           curl -fsS http://127.0.0.1:8787/api/v1/risk | python -c "import json, sys; assert json.load(sys.stdin)['worker']"
           curl -fsS http://127.0.0.1:8787/api/v1/replay | python -c "import json, sys; assert json.load(sys.stdin)['demo']['INFY']"

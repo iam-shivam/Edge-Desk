@@ -2,6 +2,12 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Paper FIX 4.4 gateway
+
+Double-click `TestFIX.cmd` or run `python -B -m edgedesk.trading.fix_gateway demo --quiet` with Python 3.11+. A local TCP client places a fictional 100-share order, receives fills of 40 and 10, then cancels the remaining 50. The test requires only Python.
+
+For the interactive version, start `PaperDesk.cmd` and open [FIX gateway](http://127.0.0.1:8787/#fix). Choose **Log on**, **Send paper buy**, **Send simulated flow** and **Cancel**. Inspect the FIX fields and verify the reserved cash returns to zero. Each simulation has a separate in-memory book. The [offline walkthrough](Sample.html#fix) and [protocol guide](docs/FIX_GATEWAY.md) cover the supported messages and limits. No live broker, Docker or AWS account is needed.
+
 ## Signed releases and deployment approvals
 
 Open [Release security](Sample.html#governance) to review a sample request, search the package inventory and inspect the approval history. The [release security guide](docs/RELEASE_SECURITY.md) walks through generating a CycloneDX SBOM, auditing Python wheels, signing the exact release and recording an independent approval. Try the disposable rehearsal first. Enroll a separate local paper stage to enforce approvals for installs and rollbacks. Docker and AWS remain optional.

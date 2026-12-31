@@ -47,7 +47,7 @@ from edgedesk.risk.risk_store import RiskStore, RiskWorker
 from edgedesk.settlement import statement_check
 from edgedesk.streaming.live_stream import LiveStream
 from edgedesk.trading.exchange import Exchange, delta
-from edgedesk.trading import algorithm_api, exchange_api, routing_api, intelligence_api
+from edgedesk.trading import algorithm_api, exchange_api, fix_api, routing_api, intelligence_api
 from edgedesk.trading.intelligence_store import Intelligence
 from edgedesk.trading.exchange_journal import HistoryError
 from edgedesk.trading.paper_seed import paise
@@ -373,6 +373,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     app.state.stream = stream
     app.state.exchange = exchange
     app.include_router(exchange_api.router(exchange, trades, token))
+    app.include_router(fix_api.router(token, enabled=source == "demo" and not store.scanner))
     app.include_router(algorithm_api.router(exchange, trades, token))
     app.include_router(routing_api.router(exchange.hub, trades, token))
     app.state.intelligence = intelligence

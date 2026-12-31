@@ -50,6 +50,21 @@ class AccessTests(unittest.TestCase):
         return self.client.post(API+path, headers={"X-Edge-CSRF":self.csrf,
                                 "Idempotency-Key":secrets.token_hex(12)}, json=body)
 
+    def test_fix_simulations_are_scoped_to_each_trader(self):
+        path = "paper/fix"
+        self.assertEqual(self.client.get(API+path).status_code, 401)
+        self.login()
+        self.add("trader")
+        owner = self.client.get(API+path).json()
+        cmd = dict(action="logon", session=owner["session"], expected=1)
+        self.assertEqual(self.post(path,cmd).json()["stage"],"ACTIVE")
+        self.post("auth/logout",{})
+        self.login("staff")
+        trader = self.client.get(API+path).json()
+        self.assertNotEqual(trader["session"],owner["session"])
+        self.assertFalse(trader["trace"])
+        self.assertEqual(self.post(path,cmd).status_code,409)
+
     def test_release_queue_is_read_only_for_auditors(self):
         path="ops/governance"
         self.assertEqual(self.client.get(API+path).status_code,401)
