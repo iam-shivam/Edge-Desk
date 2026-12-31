@@ -62,6 +62,10 @@ class AccessTests(unittest.TestCase):
         owner = self.client.get(API+path).json()
         cmd = dict(action="logon", session=owner["session"], expected=1)
         self.assertEqual(self.post(path,cmd).json()["stage"],"ACTIVE")
+        self.assertEqual(self.post(path,dict(session=owner["session"], expected=2, action="new",
+                         symbol="INFY", side="1", kind="2", tif="1", qty=40, price=10000)).status_code,200)
+        book = self.client.get(API+path+"/clearing").json()
+        self.assertEqual(book["outstanding"]["INFY"], 40)
         self.post("auth/logout",{})
         self.login("staff")
         trader = self.client.get(API+path).json()
@@ -71,6 +75,8 @@ class AccessTests(unittest.TestCase):
             self.assertEqual(page["epoch"],trader["drop_copy"]["epoch"])
             self.assertNotEqual(page["epoch"],owner["drop_copy"]["epoch"])
         self.assertFalse(trader["trace"])
+        self.assertEqual(self.client.get(API+path+"/clearing").json()["executions"], [])
+        self.assertEqual(self.client.get(API+path+"/clearing?epoch="+book["epoch"]).status_code,409)
         self.assertEqual(self.post(path,cmd).status_code,409)
 
     def test_release_queue_is_read_only_for_auditors(self):

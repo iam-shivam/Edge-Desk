@@ -190,7 +190,7 @@ const fixDesk=(()=>{
    const pos=s.positions.find(p=>p.symbol===t.symbol)
    root.innerHTML=`<div class="fx-session">
     <div class="fx-line">${badge(online?s.stage:'Recorded demo',active?'ok':'due')}<span class="fx-identity">EDGEDESK → PAPER</span><small>FIX 4.4</small></div>
-    <div class="fx-actions">${online?button('probe','Run TCP test')+button('refresh','Refresh')+
+    <div class="fx-actions"><button type="button" data-tab="50">Clearing &amp; netting →</button>${online?button('probe','Run TCP test')+button('refresh','Refresh')+
       (s.stage==='NEW'?button('logon','Log on','ops-primary'):active?button('ping','Ping')+button('logout','Log out'):'')+
       (s.stage!=='NEW'?button('reset','New session'):''):''}${s.trace.length?button('export','Export tape'):''}</div></div>
     <p class="fx-subtitle">${online?'Saved automatically · Refresh after 30 minutes of inactivity to resume.':'Read-only replay · Select a step to see the order, fills and raw messages.'} All prices are fictional. Your main paper book is separate.</p>

@@ -1,0 +1,53 @@
+.clearing{--cl-line:#293c51;--cl-blue:#85b3f8}
+.clearing .cl-caption{margin:10px 0 16px;font-size:13px}
+.clearing .cl-metrics,.clearing .cl-grid{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px}
+.clearing .cl-metric{padding:16px;background:var(--panel);border:1px solid var(--border);border-radius:12px;min-width:0}
+.clearing .cl-metric .big{font-weight:600;margin:6px 0;line-height:1.3}
+.clearing .cl-grid{grid-template-columns:minmax(0,1.45fr) minmax(290px,1fr);align-items:stretch}
+.clearing .cl-grid section{margin:0;min-width:0}
+.clearing h2{margin:0;font-size:17px;font-weight:600}
+.clearing .cl-share{display:inline-block;white-space:nowrap}
+.clearing .cl-compare{display:grid;gap:8px;margin:18px 0 12px;font-size:13px}
+.clearing .cl-track{height:7px;background:#203044;border-radius:5px}
+.clearing .cl-track span{display:block;background:var(--cl-blue);height:100%;border-radius:inherit}
+.clearing .cl-netted span{background:var(--a)}
+.clearing .cl-net .scroll{margin-block:14px}
+.clearing .cl-due{padding:12px 14px;border-left:3px solid var(--a);background:#142933;border-radius:0 9px 9px 0;margin:16px 0}
+.clearing .cl-due div{font-size:16px;margin-top:3px}
+.clearing .cl-control form{display:grid;gap:12px}
+.clearing .cl-control label{display:grid;gap:5px}
+.clearing .cl-control input,.clearing .cl-control select{width:100%;max-width:100%}
+.clearing .cl-control .cl-hint{font-size:12px;margin-bottom:0}
+.clearing details{margin-top:14px}
+.clearing details:only-child,.clearing form details{margin:0}
+.clearing summary{cursor:pointer;color:#bed3ea;font-weight:550}
+.clearing details[open] summary{margin-bottom:12px}
+.clearing details button{margin-top:10px}
+.clearing #cl-calendar input{max-width:100%;width:100%}
+.clearing .cl-check{display:flex;gap:8px 24px;flex-wrap:wrap;padding-top:12px;font-size:12px;color:#bfd2e7}
+.clearing .ops-review h2,.clearing .ops-review>div{margin-bottom:10px}
+.clearing .ops-review .actions{margin:16px 0 0}
+.clearing #cl-review{scroll-margin-top:18px}
+.clearing .cl-head select{width:230px}
+.clearing .cl-empty{display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.clearing .scroll table{min-width:0;width:100%}
+.clearing .scroll td,.clearing .scroll th{padding:9px 8px}
+@media(max-width:850px){
+ .clearing .cl-grid{grid-template-columns:minmax(0,1fr)}
+ .clearing .cl-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .clearing .cl-metric{padding:11px}
+}
+@media(max-width:620px){
+ .clearing .cl-metric .big{font-size:17px}
+ .clearing .cl-metric small{font-size:11px}
+ .clearing .scroll{overflow:visible;max-height:none}
+ .clearing .scroll table,.clearing tbody,.clearing tr{display:block}
+ .clearing .scroll thead{display:none}
+ .clearing .scroll tr{padding:8px 0;border-top:1px solid var(--cl-line)}
+ .clearing .scroll td{display:flex;gap:10px;justify-content:space-between;align-items:baseline;white-space:normal;text-align:right;flex-wrap:wrap;padding:5px 0;border:0}
+ .clearing td:before{content:attr(data-label);color:var(--mute);font-weight:400;margin-right:auto}
+ .clearing .cl-check{display:grid}
+ .clearing .cl-check span{white-space:normal}
+ .clearing .cl-head .actions{gap:6px}
+ .clearing .cl-control input{min-height:40px}
+}

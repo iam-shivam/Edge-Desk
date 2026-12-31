@@ -2,6 +2,10 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Paper clearing and netting
+
+[Try the offline example](Sample.html#clearing) or start `PaperDesk.cmd` in demo mode. On [FIX gateway](http://127.0.0.1:8787/#fix), log on and send the default INFY buy. Open [Clearing & netting](http://127.0.0.1:8787/#clearing) to review the ₹4,000 payable and 40 shares receivable. Lock the batch, deliver half, simulate a failure and retry. The journal keeps the original settlement when later corrections or reversals arrive. [Walkthrough, ledger rules and API](docs/CLEARING.md).
+
 ## Paper FIX 4.4 gateway
 
 **Try a correction and a trade bust.** Open [FIX gateway](Sample.html#fix) for a six-step, read-only walkthrough. For interactive use, run `PaperDesk.cmd` in demo mode and open [the local dashboard](http://127.0.0.1:8787/#fix). In **Trade lifecycle**, correct the ten-share INFY fill to ₹99.95. Preview the ₹0.50 credit, confirm it, then bust the corrected execution. The [trade lifecycle guide](docs/FIX_GATEWAY.md#trade-corrections-and-trade-busts) includes the exact balances, independent read-only drop copy, WebSocket replay and simulated risk alerts. The paper gateway never connects to an exchange.

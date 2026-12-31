@@ -206,7 +206,7 @@ jobs:
           python -B -m unittest -v
           tests.python.test_oms_core tests.python.test_matching tests.python.test_paper_api
           tests.python.test_fix_gateway tests.python.test_fix_api tests.python.test_fix_recovery
-          tests.python.test_fix_lifecycle
+          tests.python.test_fix_lifecycle tests.python.test_clearing tests.python.test_clearing_api
           tests.python.test_exchange_recovery tests.python.test_execution_quality
           tests.python.test_algorithms
           tests.python.test_routing tests.python.test_venue_policy
@@ -251,7 +251,7 @@ jobs:
         run: >-
           python -B -m unittest -v
           tests.python.test_paper_api tests.python.test_risk_store.RiskStoreTests
-          tests.python.test_fix_api
+          tests.python.test_fix_api tests.python.test_clearing_api
           tests.python.test_exchange_recovery.ExchangeRecoveryTests
           tests.python.test_algorithms.AlgorithmTests
           tests.python.test_routing.RoutingTests
@@ -289,6 +289,9 @@ jobs:
           curl -fsS http://127.0.0.1:8787/governance.css -o /dev/null
           curl -fsS http://127.0.0.1:8787/fix.js -o /dev/null
           curl -fsS http://127.0.0.1:8787/fix.css -o /dev/null
+          curl -fsS http://127.0.0.1:8787/clearing.js -o /dev/null
+          curl -fsS http://127.0.0.1:8787/clearing.css -o /dev/null
+          curl -fsS http://127.0.0.1:8787/api/v1/paper/fix/clearing | python -c "import json, sys; book=json.load(sys.stdin); assert book['mode']=='paper' and book['audit']['ok']"
           curl -fsS http://127.0.0.1:8787/api/v1/paper/fix | python -c "import json, sys; desk=json.load(sys.stdin); assert desk['mode']=='paper' and desk['stage']=='NEW' and desk['integrity']['ok']"
           curl -fsS http://127.0.0.1:8787/api/v1/ops/overview | python -c "import json, sys; q=json.load(sys.stdin)['outbox']; assert q['worker']['alive'] and q['total'] >= 1"
           curl -fsS http://127.0.0.1:8787/api/v1/risk | python -c "import json, sys; assert json.load(sys.stdin)['worker']"

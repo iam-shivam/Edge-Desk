@@ -2,6 +2,10 @@
 
 **Paper only.** This account has fictional capital, long-only holdings, a separate order book and a double-entry ledger. No endpoint sends an order to a broker. The earlier **Paper trades** tab still shows the scanner's separate, rule-based forward tests.
 
+## FIX clearing
+
+[Clearing & netting](http://127.0.0.1:8787/#clearing) reads simulated FIX executions automatically. Review the net obligations, lock a date and deliver a whole or partial batch. The [clearing guide](CLEARING.md) explains rounding, closures, retries and reversals. The portfolio Settlement tab is unchanged.
+
 ## FIX connectivity
 
 Open the [FIX gateway](http://127.0.0.1:8787/#fix) in demo mode to submit fictional orders and compare the venue record with broker reports and an independent copy of each execution. Preview corrections or trade busts under **Trade lifecycle**. Expand **Exposure by symbol** to stress simulated valuations without changing execution prices. Saved sessions use the workspace database and stay separate from the main portfolio. **Simulate connection failure** runs an independent recovery test. The [gateway guide](FIX_GATEWAY.md) covers restart, replay and the optional standalone loopback server.

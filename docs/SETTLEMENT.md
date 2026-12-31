@@ -2,6 +2,8 @@
 
 Start **PaperDesk.cmd** and open [Settlement](http://127.0.0.1:8787/#settlement). A new account initially has no obligations. To try the flow without a broker, use a simulated market buy on **Paper desk** and check that a fill occurs. The delivery book follows the selected paper account. Replays and experiment executions remain separate. **Sample.html** includes an independent fictional delivery example.
 
+The [FIX clearing simulator](CLEARING.md) is separate. Use it for netting, partial delivery and failure drills on simulated FIX executions.
+
 ## Try a daily close
 
 1. Inspect the trade date, pending amounts and due date. To model a bank or exchange closure, enter its date in **Settlement calendar** and review the proposed list before saving. This replaces the entire custom calendar and recalculates unsettled dates. Recorded deliveries retain their original dates.

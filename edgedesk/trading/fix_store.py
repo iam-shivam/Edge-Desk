@@ -68,8 +68,9 @@ class Book:
 
 
 class Store:
-    def __init__(self, engine, account):
+    def __init__(self, engine, account, *, publish=None):
         self.engine, self.account = engine, account
+        self.publish = publish
 
     def revision(self, owner):
         with transaction(self.engine, False) as db:
@@ -102,7 +103,11 @@ class Store:
                 row = db.execute(stmt).mappings().one()
             book = Book.load(db, scope, row)
             epoch, offset = book.epoch, len(book.session.frames)
+            original = book.session
             result = change(book)
+            if self.publish:
+                # A reset replaces book.session. Preserve the outgoing epoch for clearing.
+                self.publish(db, scope, epoch, original)
             body, entries = book.dump(), book.session.frames
             if epoch != book.epoch:
                 offset = 0  # Prior epochs remain archived.

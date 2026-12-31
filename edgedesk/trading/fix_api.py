@@ -10,6 +10,7 @@ from fastapi import APIRouter, Header, HTTPException, Request, Query, WebSocketD
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
+from edgedesk.settlement import clearing_api, clearing_store
 from edgedesk.trading import fix_gateway as gateway, fix_wire as wire
 from edgedesk.trading.fix_store import Damaged, Store
 from edgedesk.trading.fix_broker import money
@@ -207,7 +208,7 @@ async def subscribe(ws, store, authorize):
 
 def router(token, enabled, engine=None, account="demo"):
     routes = APIRouter(prefix=BASE)
-    store = Store(engine, account)
+    store = Store(engine, account, publish=clearing_store.publish)
     instance = uuid4().hex
     testing = Lock()
 
@@ -310,4 +311,5 @@ def router(token, enabled, engine=None, account="demo"):
         finally:
             testing.release()
 
+    routes.include_router(clearing_api.router(engine, account, scope, token))
     return routes
