@@ -100,6 +100,8 @@ class FixApiTests(unittest.TestCase):
             self.assertEqual(team_access.permitted("POST", BASE+"/probe", role), allowed)
             self.assertEqual(team_access.permitted("GET", BASE+"/revision", role), allowed)
             self.assertEqual(team_access.permitted("POST", BASE+"/recovery", role), allowed)
+            self.assertEqual(team_access.permitted("GET", BASE+"/drop-copy", role), allowed)
+            self.assertEqual(team_access.permitted("POST", BASE+"/preview", role), allowed)
         from fastapi import FastAPI
         sample = FastAPI()
         sample.include_router(fix_api.router("token", enabled=False))
@@ -110,6 +112,7 @@ class FixApiTests(unittest.TestCase):
     def test_new_app_restores_book_and_idempotency_key(self):
         first = self.send({"action":"logon"}, "logon")
         saved = self.send(BUY, "buy")
+        self.client_stack.close()
         app = create_app(store=self.book, run_dashboard=False, run_outbox_worker=False,
                          run_risk_worker=False, run_close_worker=False, run_experiment_worker=False)
         with TestClient(app, base_url="http://127.0.0.1:8787") as restarted:
@@ -156,6 +159,7 @@ class FixApiTests(unittest.TestCase):
         saved, _ = Store(self.book.engine,"demo").run("personal",lose_report)
         before = saved.session.snapshot()
         self.assertEqual(before["reconciliation"]["exceptions"],1)
+        self.client_stack.close()
         app = create_app(store=self.book, run_dashboard=False, run_outbox_worker=False,
                          run_risk_worker=False, run_close_worker=False, run_experiment_worker=False)
         with TestClient(app, base_url="http://127.0.0.1:8787") as restarted:
@@ -174,3 +178,71 @@ class FixApiTests(unittest.TestCase):
             db.execute(sessions.update().values(digest="bad"))
         self.assertEqual(self.c.get(BASE).status_code,503)
         self.assertEqual(self.post(dict(action="reset"), "clear").status_code,503)
+
+    def test_preview_commit_and_concurrent_replay(self):
+        self.send(dict(action="logon"),"logon")
+        first = self.send(BUY,"order")
+        ref = first["drop_copy"]["events"][0]["execution"]
+        correct = dict(action="correct",execution=ref,price=9995,qty=40,reason="Price error")
+        headers = {"Idempotency-Key":"preview","X-Edge-CSRF":first["csrf"]}
+        url = BASE+"/preview"
+        body = dict(session=first["session"],expected=first["incoming"],**correct)
+        self.assertEqual(self.c.post(url,json=body).status_code,403)
+        result = self.c.post(url,json=body,headers=headers)
+        self.assertEqual(result.status_code,200,result.text[:200])
+        self.assertEqual(result.json()["after"]["available"],9000200)
+        self.assertEqual(self.c.get(BASE).json(),first)
+        self.assertEqual(self.post(dict(correct,price=9999),"tick").status_code,422)
+        self.assertEqual(self.post(dict(correct,price=10005),"bad").status_code,409)
+        self.assertEqual(self.c.get(BASE).json(),first)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            copies = list(pool.map(lambda _:self.post(correct,"apply",first).json(),range(3)))
+        self.assertEqual(sum(not r["replayed"] for r in copies),1)
+        self.state = copies[0]
+        self.assertEqual(self.state["summary"],result.json()["after"])
+        self.assertEqual(self.post(correct,"stale").status_code,409)
+        last = self.state["drop_copy"]["events"][0]
+        self.assertEqual(last["ref"],ref)
+        final = self.send(dict(action="bust",execution=last["execution"],reason="Venue reversal"),"bust")
+        self.assertEqual(final["summary"]["available"],10000000)
+        self.assertEqual(final["drop_copy"]["active"],0)
+        self.assertTrue(final["integrity"]["ok"])
+
+    def test_drop_copy_is_read_only_resume_and_reset(self):
+        from starlette.websockets import WebSocketDisconnect
+        from edgedesk.trading.fix_wire import decode
+        url = "ws://127.0.0.1:8787/ws/v1/fix"
+        headers = {"origin":"http://127.0.0.1:8787"}
+        with self.assertRaises(WebSocketDisconnect):
+            with self.c.websocket_connect(url,headers={"origin":"http://example.org"}):
+                pass
+        self.send(dict(action="logon"),"logon")
+        with self.c.websocket_connect(url,headers=headers) as ws:
+            start = ws.receive_json()
+            self.assertEqual(start["cursor"],0)
+            self.send(BUY,"order")
+            page = ws.receive_json()
+            self.assertEqual(page["risk"]["gross"],1000000)
+            self.assertNotIn("csrf",page)
+            self.assertNotIn("session",page)
+            self.assertEqual(decode(page["frames"][0].encode())[56],"DROP")
+            ws.send_json(dict(action="bust"))
+            with self.assertRaises(WebSocketDisconnect) as rejected:
+                ws.receive_json()
+            self.assertEqual(rejected.exception.code,1008)
+        self.send(dict(action="mark",symbol="INFY",price=2500),"stress")
+        self.send(dict(action="flow",symbol="INFY",qty=10,side="2"),"flow")
+        resume = "?epoch="+page["epoch"]+"&after=1"
+        with self.c.websocket_connect(url+resume,headers=headers) as ws:
+            frame = ws.receive_json()
+            self.assertEqual(frame["risk"]["level"],"BREACH")
+            self.assertEqual(len(frame["frames"]),1)
+            self.assertEqual(frame["cursor"],2)
+            self.assertFalse(frame["reset"])
+        self.assertEqual(self.c.get(BASE+"/drop-copy"+resume).json(),frame)
+        self.assertEqual(self.c.get(BASE).json(),self.state)
+        self.send(dict(action="reset"),"reset")
+        fresh = self.c.get(BASE+"/drop-copy"+resume).json()
+        self.assertTrue(fresh["reset"])
+        self.assertNotEqual(fresh["epoch"],page["epoch"])
+        self.assertEqual(fresh["frames"],[])

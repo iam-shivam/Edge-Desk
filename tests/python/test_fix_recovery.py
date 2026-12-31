@@ -146,3 +146,44 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(result["reconciliation"]["duplicates"], 1)
         self.assertEqual(result["summary"]["available"], 9500000)
         self.assertEqual(result["summary"]["reserved"], 0)
+
+    def test_independent_drop_copy_tcp_resume_and_rejection(self):
+        from edgedesk.trading import fix_subscriber
+
+        async def exercise():
+            def raw(kind,seq,fields):
+                return wire.encode(kind,seq,fields,sender="DROP",target="VENUE")
+
+            async def read(reader):
+                return wire.decode(await asyncio.wait_for(wire.read_frame(reader),5))
+
+            async with await fix_subscriber.listen(self.store) as server:
+                async def connect(after):
+                    reader,writer = await asyncio.open_connection("127.0.0.1",server.sockets[0].getsockname()[1])
+                    writer.write(raw("A",1,{98:0,108:30,9001:after}))
+                    self.assertEqual((await read(reader))[35],"A")
+                    return reader,writer
+
+                reader,writer = await connect(0)
+                saved,_ = self.store.run("tcp",fill)
+                first = await read(reader)
+                self.assertEqual((first[34],first[9001],first[32],first[17]),("2","1","40","E000002"))
+                writer.write(raw("2",2,{7:2,16:2}))
+                duplicate = await read(reader)
+                self.assertEqual(duplicate[43],"Y")
+                self.assertEqual(wire.payload(first),wire.payload(duplicate))
+                writer.write(raw("D",3,gateway.scenario()[1][1]))
+                self.assertEqual((await read(reader))[35],"5")
+                writer.close()
+                await writer.wait_closed()
+                self.assertEqual(self.store.revision("tcp"),saved.revision)
+                self.store.run("tcp",lambda b:b.session.receive(wire.encode("U3",3,{
+                    11:"C",150:"G",19:"E000002",31:"99.95",32:40,58:"Price error"})))
+                reader,writer = await connect(1)
+                correction = await read(reader)
+                self.assertEqual((correction[150],correction[19],correction[9001]),("G","E000002","2"))
+                writer.write(raw("5",2,{}))
+                self.assertEqual((await read(reader))[35],"5")
+                writer.close()
+                await writer.wait_closed()
+        asyncio.run(asyncio.wait_for(exercise(),20))

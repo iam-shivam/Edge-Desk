@@ -580,19 +580,28 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     def stream_snapshot():
         return stream.frame()
 
-    async def socket_authorized(ws, roles=access.BOOK):
+    async def socket_authorized(ws, roles=access.BOOK, *, owner=False):
         host = ws.headers.get("host","").lower()
         if (not local_host(host) or ws.headers.get("origin") != "http://" + host
                 or ws.headers.get("sec-fetch-site") not in (None, "same-origin", "none")
                 or not app.state.accepting or "authorization" in ws.headers):
             return False
         if not team:
-            return True
+            return "personal" if owner else True
         try:
             principal = await run_in_threadpool(identity.authenticate, identity_api.access_cookie(ws))
-            return principal is not None and principal["role"] in roles
+            if principal is None or principal["role"] not in roles:
+                return False
+            return str(principal["id"]) if owner else True
         except SQLAlchemyError:
             return False
+
+    @app.websocket("/ws/v1/fix")
+    async def fix_socket(ws: WebSocket):
+        if source != "demo" or store.scanner:
+            return await ws.close(code=1008)
+        await fix_api.subscribe(ws, fix_api.Store(store.engine, store.source),
+                                lambda: socket_authorized(ws, access.TRADE, owner=True))
 
     @app.get(API + "/depth")
     def market_depth(symbol: str):

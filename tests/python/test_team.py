@@ -53,6 +53,10 @@ class AccessTests(unittest.TestCase):
     def test_fix_simulations_are_scoped_to_each_trader(self):
         path = "paper/fix"
         self.assertEqual(self.client.get(API+path).status_code, 401)
+        url = "ws://127.0.0.1:8787/ws/v1/fix"
+        with self.assertRaises(WebSocketDisconnect):
+            with self.client.websocket_connect(url,headers={"origin":URL}):
+                pass
         self.login()
         self.add("trader")
         owner = self.client.get(API+path).json()
@@ -62,6 +66,10 @@ class AccessTests(unittest.TestCase):
         self.login("staff")
         trader = self.client.get(API+path).json()
         self.assertNotEqual(trader["session"],owner["session"])
+        with self.client.websocket_connect(url,headers={"origin":URL}) as ws:
+            page = ws.receive_json()
+            self.assertEqual(page["epoch"],trader["drop_copy"]["epoch"])
+            self.assertNotEqual(page["epoch"],owner["drop_copy"]["epoch"])
         self.assertFalse(trader["trace"])
         self.assertEqual(self.post(path,cmd).status_code,409)
 

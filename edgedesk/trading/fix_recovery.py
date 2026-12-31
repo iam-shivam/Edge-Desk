@@ -5,6 +5,7 @@ import re
 
 from edgedesk.trading import fix_wire as wire
 from edgedesk.trading.fix_broker import Broker
+from edgedesk.trading import fix_lifecycle as lifecycle
 
 ADMIN = {"0", "1", "2", "4", "5", "A"}
 MAX_GAP = 64
@@ -32,7 +33,7 @@ class ExecutionMonitor:
 
     def observe(self, raw):
         msg = wire.decode(raw)
-        if msg[35] != "8" or msg.get(150) != "F":
+        if msg[35] != "8" or msg.get(150) not in ("F", "G", "H"):
             return
         key = msg.get(17)
         if not key:
@@ -43,6 +44,8 @@ class ExecutionMonitor:
                 raise ValueError
             record = dict(order=msg[37], symbol=msg[55], side=msg[54], qty=number(msg[32]),
                           price=int(px), cumulative=number(msg[14]))
+            if msg[150] != "F":
+                record.update(event=msg[150], ref=msg[19], reason=msg.get(58,""))
         except (InvalidOperation, KeyError, ValueError) as error:
             raise wire.ProtocolError("Invalid execution details.") from error
         if key not in self.reports:
@@ -55,6 +58,7 @@ class ExecutionMonitor:
 
     def compare(self, matches):
         rows, breaks, confirmed, gross = [], [], 0, 0
+        effective = set(lifecycle.active(matches).values())
         for key in sorted(set(matches) | set(self.reports), reverse=True):
             left = matches.get(key)
             right = self.conflicts.get(key, self.reports.get(key))
@@ -63,8 +67,9 @@ class ExecutionMonitor:
                       "MISSING" if not right else "MISMATCH" if differences else "MATCHED")
             row = dict(execution=key, status=status, venue=left, report=right, fields=differences)
             if status == "MATCHED":
-                confirmed += left["qty"]
-                gross += left["qty"] * left["price"]
+                if key in effective:
+                    confirmed += left["qty"]
+                    gross += left["qty"] * left["price"]
             else:
                 breaks.append(row)
             rows.append(row)
@@ -85,6 +90,8 @@ class Recovery:
         self.frames = []
         self.inbox, self.sent, self.pending = {}, {}, {}
         self.monitor = ExecutionMonitor()
+        self.copies = []
+        self.observer = ExecutionMonitor()
         self.stats = dict(gaps=0, gap_fills=0, replays=0, duplicates=0, reconnects=0, recovered=0)
         self.last_gap = None
         self.drop_once = False
@@ -94,7 +101,8 @@ class Recovery:
         return dict(broker=self.broker.checkpoint(), incoming=self.incoming, outgoing=self.outgoing,
                     stage=self.stage, interval=self.interval, stats=self.stats,
                     pending={str(seq): frame for seq, frame in self.pending.items()},
-                    monitor=vars(self.monitor), last_gap=self.last_gap, undelivered=self.undelivered)
+                    monitor=vars(self.monitor), last_gap=self.last_gap, undelivered=self.undelivered,
+                    copies=self.copies)
 
     @classmethod
     def restore(cls, data, frames):
@@ -114,7 +122,28 @@ class Recovery:
             s._record(direction, raw, wire.decode(raw))
         if len(s.sent) != s.outgoing - 1 or max(s.sent, default=0) != s.outgoing - 1:
             raise ValueError("Incomplete outbound FIX history.")
+        if "copies" not in data:
+            # Bootstrap legacy sessions from venue prints, preserving their original timestamps.
+            times = {m[17]:m[52] for raw in s.sent.values() if (m:=wire.decode(raw)).get(150) == "F"}
+            s.capture(times)
+        else:
+            for sequence, frame in enumerate(data["copies"], 1):
+                raw = frame.encode("ascii")
+                msg = wire.decode(raw)
+                if (msg[49],msg[56],int(msg[34])) != ("VENUE","DROP",sequence):
+                    raise ValueError("Unexpected drop copy identity or sequence.")
+                s.observer.observe(raw)
+                s.copies.append(frame)
         return s
+
+    def capture(self, times=None):
+        """Generate the secondary feed directly from venue records, before broker delivery."""
+        from edgedesk.trading.fix_drop import encode_copy
+        for key in sorted(self.broker.matches):
+            if key not in self.observer.reports:
+                raw = encode_copy(self.broker, key, len(self.copies)+1, (times or {}).get(key))
+                self.observer.observe(raw)
+                self.copies.append(raw.decode("ascii"))
 
     def _record(self, way, raw, msg):
         seq = int(msg[34])
@@ -130,7 +159,7 @@ class Recovery:
         raw = wire.encode(kind, self.outgoing, fields, sender=wire.SERVER, target=wire.CLIENT)
         msg = wire.decode(raw)
         self._record("OUT", raw, msg)
-        if self.drop_once and kind == "8" and msg.get(150) == "F":
+        if self.drop_once and kind == "8" and msg.get(150) in ("F", "G", "H"):
             self.undelivered.append(self.outgoing)
             self.drop_once = False
         else:
@@ -177,6 +206,8 @@ class Recovery:
                     last_gap=self.last_gap, pending_reports=len(self.undelivered))
 
     def snapshot(self):
+        from edgedesk.trading.fix_drop import monitoring
+        view = self.broker.snapshot()
         return dict(stage=self.stage, incoming=self.incoming, outgoing=self.outgoing,
                     trace=list(self.trace), recovery=self.recovery_view(),
-                    reconciliation=self.monitor.compare(self.broker.matches), **self.broker.snapshot())
+                    reconciliation=self.monitor.compare(self.broker.matches), **view, **monitoring(self, view))

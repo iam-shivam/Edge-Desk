@@ -76,6 +76,15 @@ class Store:
             return db.scalar(select(sessions.c.revision).where(
                 sessions.c.account == self.account, sessions.c.owner == owner)) or 0
 
+    def read(self, owner):
+        """A consistent, non-creating read for previews and drop-copy subscribers."""
+        with transaction(self.engine, False) as db:
+            stmt = select(sessions).where(sessions.c.account == self.account, sessions.c.owner == owner)
+            if db.dialect.name == "postgresql":
+                stmt = stmt.with_for_update(read=True)
+            row = db.execute(stmt).mappings().first()
+            return Book.load(db, (self.account, owner), row) if row else None
+
     def run(self, owner, change):
         """Lock the logical session until state, responses and dedup keys commit together."""
         scope = (self.account, owner)

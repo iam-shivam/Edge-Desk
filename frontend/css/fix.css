@@ -1,4 +1,23 @@
-.fx{--fx-line:#263b50;--fx-blue:#92bcff;font-variant-numeric:tabular-nums}
+.fx{--fx-line:#263b50;--fx-blue:#92bcff;--fx-warn:#f4be68;font-variant-numeric:tabular-nums}
+.fx .fx-risk,.fx .fx-life{padding:16px 18px}
+.fx .fx-risk .row,.fx .fx-life .row,.fx .fx-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.fx .fx-risk h2,.fx .fx-life h2{margin:0}
+.fx .fx-risk small,.fx .fx-life small{color:var(--mute);font-size:12px}
+.fx #fx-connection{color:var(--fx-blue)}
+.fx .fx-gauges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin:16px 0}
+.fx .fx-gauge>div:first-child{display:flex;justify-content:space-between;align-items:center;font-size:12px}
+.fx .fx-bar{height:6px;margin:7px 0;background:#293b4d;border-radius:5px;overflow:hidden}
+.fx .fx-bar i{display:block;height:100%;border-radius:5px}
+.fx .fx-mark{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:14px 0 4px}
+.fx .fx-mark label{flex:1 1 130px;min-width:0}
+.fx .fx-mark button{min-height:37px}
+.fx .fx-alert{border-left:3px solid var(--fx-warn);color:#ffe5ba;background:#342b20;padding:10px 14px;font-size:13px;line-height:1.5;margin:10px 0}
+.fx .fx-alert b{margin-right:12px}
+.fx .fx-foot{margin-top:12px}
+.fx #fx-adjust{border-color:var(--a);margin-top:12px}
+.fx .fx-life td{vertical-align:middle}
+.fx .fx-risk details[open] summary{margin-bottom:14px}
+.fx .fx-life .fx-actions{flex-wrap:nowrap}
 .fx .fx-session,.fx .fx-line,.fx .fx-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .fx .fx-session{justify-content:space-between;margin-bottom:14px}
 .fx .fx-session .fx-line{gap:12px}
@@ -55,6 +74,19 @@
  .fx .fx-tape{max-height:195px}
 }
 @media(max-width:760px){
+ .fx .scroll,.fx .fx-orders .scroll{max-height:390px;overflow-y:auto;overscroll-behavior:contain}
+ .fx .scroll table,.fx .scroll tbody{display:block;width:100%;min-width:0}
+ .fx .scroll thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .fx .scroll tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;border-top:1px solid var(--fx-line);padding:12px 0}
+ .fx .scroll td{display:block;white-space:normal;text-align:left;min-width:0;border:0;padding:0;overflow-wrap:anywhere}
+ .fx .scroll td::before{content:attr(data-label);display:block;font-size:11px;color:var(--mute);margin-bottom:4px}
+ .fx .scroll td:has(button),.fx .scroll td:last-child:nth-child(odd){grid-column:1/-1}
+ .fx .scroll td .fx-actions{flex-wrap:wrap}
+ .fx .scroll td .fx-actions button{min-height:34px;flex-grow:1}
+ .fx .fx-gauges{grid-template-columns:1fr;gap:11px}
+ .fx .fx-risk,.fx .fx-life{padding:12px}
+ .fx .fx-gauge>div:first-child{gap:5px}
+ .fx .fx-mark button{flex-grow:1}
  .fx .fx-layout{grid-template-columns:1fr;gap:10px}
  .fx .fx-metrics,.fx .fx-counts{grid-template-columns:1fr 1fr}
  .fx .fx-counts>div{padding:10px}

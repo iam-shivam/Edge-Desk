@@ -37,6 +37,44 @@ Other checks
 - On a fresh session, try a 300-share INFY limit buy at ₹100. The ₹25,000 per-order limit rejects it. Check that cash and holdings are unchanged.
 - Use **Query** to request order status and **Ping** to exchange a TestRequest and Heartbeat. The fictional exchange advances when an order or a simulated market order arrives. Prices do not track the actual exchange.
 
+## Trade corrections and trade busts
+
+Start from the cancelled remainder in the table above. In **Trade lifecycle** select **Correct** beside the 10-share fill. Leave the quantity at 10, change the price to ₹99.95 and choose **Price error**. Select **Preview impact**. The old cash balance remains in the header until you select **Confirm correction**. Next, choose **Bust trade** on that correction, preview the reversal and confirm it. On the [offline walkthrough](../Sample.html#fix) steps 5 and 6 show the same results.
+
+| Event | Cash available | Reserved | INFY held | Inventory cost |
+| --- | ---: | ---: | ---: | ---: |
+| Both fills, unused 50 cancelled | ₹95,000.00 | ₹0 | 50 | ₹5,000.00 |
+| Ten shares corrected to ₹99.95 | ₹95,000.50 | ₹0 | 50 | ₹4,999.50 |
+| Corrected execution reversed | ₹96,000.00 | ₹0 | 40 | ₹4,000.00 |
+
+An order cancellation withdraws a working balance. A **trade bust** reverses one execution. A correction replaces its economic quantity and price. The initial fill and every amendment remain in the event history. Each new report has a fresh execution ID (17). The reference (19) must name the latest active version. Retries use the existing session sequence and idempotency protections. After a bust the execution chain is closed.
+
+The [adjustment engine](../edgedesk/trading/fix_lifecycle.py) recalculates weighted average cost in original execution order, including any later sales. It appends compensating journal entries in integer paise and checks cash, reserved shares, original order limits and ledger integrity before commit. A quantity change withdraws any still-working remainder for that order. It cannot recreate the historical queue. A price-only adjustment leaves quantity unchanged. An adjustment that would create a short position, oversell reserved inventory or overdraw available cash is rejected. The preview and confirm actions belong to the same simulated trader. The existing portfolio and settlement books stay separate.
+
+### Risk monitor
+
+The top panel shows gross exposure, the most exposed symbol and the daily loss against the simulated account limits. Gross exposure includes marked long holdings plus outstanding buy reservations. Portfolio equity includes available and reserved cash. Day P&L is measured from the account's opening equity for the current simulated trading day. The observer replays effective fills and compares its positions and realized P&L with the ledger. Disagreement shows **BREAK** and the panel uses the ledger position until the difference is examined.
+
+Expand **Exposure by symbol**. With 50 INFY at the original ₹100 cost, set the risk mark to ₹52 for a ₹2,400 loss and a **WATCH** warning. Set it to ₹40 to reach the ₹3,000 daily loss threshold and **BREACH**. **Restore mark** returns INFY to ₹100. Warnings begin at 80% and breaches at 100%. These prices are manual paper scenarios. They persist with the session and affect monitoring only. They do not change order matching, submit trades, freeze the main account or use live quotes.
+
+### Read-only execution feed
+
+The simulated venue builds its own sequence of FIX frames from execution records. The broker emits a separate stream. The monitor compares both decoded streams against the venue by execution ID. Missed deliveries, unknown IDs, field mismatches and conflicting replays are visible in **Trade lifecycle**. Volume and value in **Execution reconciliation** exclude busted and superseded versions. The panels show two different comparisons, so a drop-copy discrepancy can coexist with matching broker reports.
+
+- `GET /api/v1/paper/fix/drop-copy` returns a read-only page with up to 64 SOH-delimited frames, the session epoch, cursor, revision, risk and open differences. Supply `?epoch=<saved-epoch>&after=<last-cursor>` for the next page. If the epoch changes or the cursor is out of range, `reset` is true and playback starts from the beginning. **Export drop copy** writes just the concatenated FIX messages from one consistent revision.
+- `WS /ws/v1/fix` accepts the same two query parameters. Every connection has its own cursor. The server checks the committed revision about every 350 ms and sends changed pages or a five-second heartbeat. Use the workspace prefix, same-origin browser session and existing administrator or trader credentials in team mode. Incoming commands close the socket. The dashboard reconnects automatically and can use the revision endpoint while disconnected.
+- `POST /api/v1/paper/fix/preview` simulates `correct` or `bust` on a detached checkpoint. `POST /api/v1/paper/fix` commits the validated action or updates a `mark`. All commands need the session lease, expected sequence, CSRF header and idempotency key. The dashboard never uses the drop-copy connection to place orders.
+
+### Standalone FIX subscriber
+
+With Paper Desk dependencies installed, start the optional pair of loopback ports using a dedicated test database.
+
+```sh
+python -B -m edgedesk.trading.fix_gateway serve --state local/fix-peer.sqlite3 --port 9876 --drop-port 9877
+```
+
+Port 9876 handles the single simulated order peer. Port 9877 accepts up to four independent read-only subscribers for that standalone book. Connect locally with `49=DROP`, `56=VENUE`, `35=A`, `34=1`, `98=0` and `108=30`. Set extension tag 9001 to the last venue event received, or omit it for a complete replay. Each connection starts a fresh FIX message sequence. Each execution carries the durable event number in 9001. The subscriber can use heartbeats, test requests, bounded resend requests and logout. Trading messages close that connection without changing the broker. The standalone listener has no user authentication or TLS. Use only on a trusted local computer. The dashboard has its own workspace-scoped book.
+
 ## Test persistence and automatic recovery
 
 1. After the first partial fill, stop Paper Desk with Ctrl+C and start it again using the same demo database and workspace. Reopen the FIX tab. Expect 40 shares, ₹6,000 reserved, next incoming sequence 3, next outgoing sequence 4 and a higher restore count. The 60 remaining shares should still be resting in the depth view.
@@ -118,6 +156,10 @@ Connect only to `127.0.0.1:9876`. Stop the process with Ctrl+C. The server accep
 | 8, 9 | Execution report, cancel reject | Inspect 37, 11, 17, 150, 39, 14, 151, 6 and fill tags 32 and 31 where applicable |
 | 3, j | Session and business rejects | Reason in 58 |
 | U1, U2 | Edge Desk simulation extension | Send 11, 55, 54 and 38 to inject fictional external flow. U2 acknowledges the flow after any customer fills. |
+| U3 | Simulated venue amendment | Unique 11, latest execution 19, reason 58. A correction uses 150=G with new price 31 and quantity 32. A bust uses 150=H without price or quantity. |
+| U4, U5 | Simulated valuation | Send unique 11, symbol 55 and price 31. U5 confirms the risk mark. |
+
+The U messages are private simulator instructions. Corrections use reasons `Price error`, `Quantity error` or `Booking error`. Busts use `Duplicate fill`, `Venue reversal` or `Booking error`. The resulting broker messages use execution reports `35=8` with `150=G` or `150=H` and the prior execution in tag 19. See [FIX execution reporting](https://cdnws.fixtrading.org/wp-content/uploads/download-manager-files/Trade-COMPLETE.pdf#page=83) and [order-state examples](https://www.fixtrading.org/wp-content/uploads/download-manager-files/FIX-Latest-as-of-EP284-Order-State-Changes.pdf#page=46).
 
 Use unique client IDs of 1–32 letters, digits, underscores, dots or hyphens. Supported symbols are INFY, RELIANCE and TCS. Side 1 buys and 2 sells. Order type 1 is market and 2 is limit. Supply 44 only for a limit. Time in force 1 is GTC, 3 is IOC and 4 is FOK. Market orders require IOC or FOK.
 
@@ -128,7 +170,7 @@ This limited paper profile excludes live destinations, market-data subscriptions
 ## Verification
 
 ```sh
-python -B -m unittest -v tests.python.test_fix_gateway
+python -B -m unittest -v tests.python.test_fix_gateway tests.python.test_fix_lifecycle
 python -m pip install -r requirements-test.txt
 python -B -m unittest -v tests.python.test_fix_api tests.python.test_fix_recovery tests.python.test_team tests.python.test_project_structure
 node tests/js/test_fix.cjs

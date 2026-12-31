@@ -206,6 +206,7 @@ jobs:
           python -B -m unittest -v
           tests.python.test_oms_core tests.python.test_matching tests.python.test_paper_api
           tests.python.test_fix_gateway tests.python.test_fix_api tests.python.test_fix_recovery
+          tests.python.test_fix_lifecycle
           tests.python.test_exchange_recovery tests.python.test_execution_quality
           tests.python.test_algorithms
           tests.python.test_routing tests.python.test_venue_policy

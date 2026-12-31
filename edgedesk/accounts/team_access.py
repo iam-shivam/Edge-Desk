@@ -27,6 +27,7 @@ PROTECTED = frozenset((
 READ = {
     "/api/v1/paper/fix": TRADE,
     "/api/v1/paper/fix/revision": TRADE,
+    "/api/v1/paper/fix/drop-copy": TRADE,
     "/api/v1/paper/surveillance/model": MONITOR, "/api/v1/paper/surveillance/audit": MONITOR,
     "/api/v1/paper/liquidity": BOOK, "/api/v1/paper/surveillance": MONITOR,
     "/api/v1/paper/routing": BOOK, "/api/v1/paper/routing/replay": BOOK,
@@ -56,6 +57,7 @@ READ = {
 WRITE = {
     "/api/v1/paper/fix": TRADE, "/api/v1/paper/fix/probe": TRADE,
     "/api/v1/paper/fix/recovery": TRADE,
+    "/api/v1/paper/fix/preview": TRADE,
     "/api/v1/ops/governance/decision": CONTROL,
     "/api/v1/paper/surveillance/policy": CONTROL,
     "/api/v1/paper/liquidity": SETTLE, "/api/v1/paper/surveillance/review": CONTROL,

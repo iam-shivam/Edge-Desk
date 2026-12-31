@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 import re
 
-from edgedesk.trading import fix_wire as wire, oms_core
+from edgedesk.trading import fix_wire as wire, fix_lifecycle as lifecycle, oms_core
 from edgedesk.trading.matching import OrderBook
 
 MARKS = {"INFY": 10000, "RELIANCE": 12500, "TCS": 20000}
@@ -16,6 +16,8 @@ FIELDS = {
     "F": {11, 41, 55, 54, 60, 38},
     "H": {11, 55, 54},
     "U1": {11, 55, 54, 38},
+    "U3": {11, 19, 150, 31, 32, 58},
+    "U4": {11, 55, 31},
 }
 
 
@@ -66,6 +68,8 @@ class Broker:
         self.used = set()
         self.serial = 0
         self.matches = {}
+        self.origins = {}
+        self.marks = dict(MARKS)
 
     def exec_id(self):
         self.serial += 1
@@ -117,6 +121,16 @@ class Broker:
         if kind != "H":
             require(client not in self.used, "Duplicate ClOrdID.")
             self.used.add(client)
+        if kind == "U3":
+            event = m.get(150)
+            required = {11, 19, 150, 58} | ({31, 32} if event == "G" else set())
+            require(set(m).difference(wire.HEADER) == required, "Invalid correction or bust fields.")
+            return lifecycle.amend(self, event, m[19], quantity(m[32]) if event=="G" else None,
+                                   price(m[31]) if event=="G" else None, m[58], now())
+        if kind == "U4":
+            require(m.get(55) in MARKS, "Choose a simulated symbol.")
+            self.marks[m[55]] = price(m.get(31, ""))
+            return [("U5", {11:client,55:m[55],31:m[31],58:"Simulated risk mark updated"})]
         symbol, side = m.get(55), m.get(54)
         require(symbol in MARKS and side in SIDES, "Choose a simulated symbol and side.")
         if kind in ("D", "F", "G"):
@@ -180,22 +194,29 @@ class Broker:
             item["status"] = "FILLED" if item["filled"] == item["qty"] else "PARTIAL"
             # Capture the venue print before constructing the broker wire report.
             execution = self.exec_id()
+            self.origins[execution] = trade["order_id"]
             ticket = self.state["orders"][trade["order_id"]-1]
             self.matches[execution] = dict(order=item["id"], symbol=ticket["symbol"],
                                            side="1" if ticket["side"] == "BUY" else "2",
                                            qty=trade["qty"], price=trade["price"], cumulative=item["filled"])
             output.append(self.report(item, "F", trade=trade, execution=execution))
+        output.extend(self.cancellations())
+        if kind == "U1":
+            output.append(("U2", {11: client, 55: symbol, 58: "Simulated liquidity processed"}))
+        return output
+
+    def cancellations(self):
+        output = []
         for ticket, item in self.by_ticket.items():
             current = self.state["orders"][ticket-1]
             if current["status"] == "CANCELLED" and item["status"] != "CANCELLED":
                 item["status"] = "CANCELLED"
                 output.append(self.report(item, "4", reason=current["reason"]))
-        if kind == "U1":
-            output.append(("U2", {11: client, 55: symbol, 58: "Simulated liquidity processed"}))
         return output
 
     def checkpoint(self):
         return dict(state=self.state, serial=self.serial, used=sorted(self.used), matches=self.matches,
+                    origins=self.origins, marks=self.marks,
                     orders=list(self.by_ticket.values()),
                     aliases={name:item["ticket"] for name,item in self.orders.items()})
 
@@ -206,6 +227,9 @@ class Broker:
         broker.matches, broker.used = data["matches"], set(data["used"])
         broker.by_ticket = {o["ticket"]:o for o in data["orders"]}
         broker.orders = {k:broker.by_ticket[v] for k,v in data["aliases"].items()}
+        broker.marks = data.get("marks", dict(MARKS))
+        broker.origins = (data["origins"] if "origins" in data else
+                          lifecycle.original_tickets(broker.state, broker.matches, broker.by_ticket))
         if not oms_core.view(broker.state)["integrity"]["ok"]:
             raise ValueError("Invalid FIX ledger.")
         return broker

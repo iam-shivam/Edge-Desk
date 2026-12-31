@@ -1,6 +1,7 @@
 """Loopback-only FIX 4.4 paper simulator. Run with 'demo', 'recover' or 'serve'."""
 import argparse
 import asyncio
+from contextlib import AsyncExitStack
 import re
 from time import monotonic
 
@@ -151,7 +152,9 @@ class Session(Recovery):
         if kind == "1":
             return [self.send("3", {45: msg[34], 372: kind, 373: 1, 58: "Missing TestReqID."})]
         app = {k:v for k,v in msg.items() if k not in (43, 122)}
-        return [self.send(k, fields) for k, fields in self.broker.handle(app)]
+        reports = self.broker.handle(app)
+        self.capture()
+        return [self.send(k, fields) for k, fields in reports]
 
 
 async def handle(reader, writer, store=None, drop_at=None):
@@ -307,8 +310,12 @@ async def main(args):
         from edgedesk.trading.fix_store import private_store
         store = private_store(args.state)
     try:
-        server = await listen(args.port, store=store)
-        async with server:
+        async with AsyncExitStack() as stack:
+            server = await stack.enter_async_context(await listen(args.port, store=store))
+            if args.drop_port:
+                from edgedesk.trading import fix_subscriber
+                await stack.enter_async_context(await fix_subscriber.listen(store, args.drop_port))
+                print(f"Read-only drop copy | {LOOPBACK}:{args.drop_port} | DROP -> VENUE", flush=True)
             print(f"Paper only | FIX.4.4 | {LOOPBACK}:{args.port} | EDGEDESK -> PAPER | Ctrl+C to stop", flush=True)
             await server.serve_forever()
     finally:
@@ -321,10 +328,14 @@ if __name__ == "__main__":
     parser.add_argument("mode", choices=("demo", "recover", "serve"))
     parser.add_argument("--state", help="Dedicated .sqlite3 journal for a single simulated TCP peer")
     parser.add_argument("--port", type=int, default=9876)
+    parser.add_argument("--drop-port", type=int, help="Read-only loopback drop-copy port for --state")
     parser.add_argument("--quiet", action="store_true")
     options = parser.parse_args()
     if options.state and options.mode != "serve":
         parser.error("Only serve accepts --state.")
+    if options.drop_port is not None and (not options.state or options.port==options.drop_port
+                                          or not 1024 <= options.drop_port <= 65535):
+        parser.error("Use --state and a distinct local port between 1024 and 65535 for drop copy.")
     if not 1024 <= options.port <= 65535:
         parser.error("Use a local port between 1024 and 65535.")
     try:

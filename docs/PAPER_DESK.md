@@ -4,7 +4,7 @@
 
 ## FIX connectivity
 
-Open the [FIX gateway](http://127.0.0.1:8787/#fix) in demo mode to submit fictional orders and compare exchange fills with broker reports. Saved sessions use the workspace database and stay separate from the main portfolio. **Simulate connection failure** runs an independent recovery test. The [gateway guide](FIX_GATEWAY.md) covers restart, replay and the optional standalone loopback server.
+Open the [FIX gateway](http://127.0.0.1:8787/#fix) in demo mode to submit fictional orders and compare the venue record with broker reports and an independent copy of each execution. Preview corrections or trade busts under **Trade lifecycle**. Expand **Exposure by symbol** to stress simulated valuations without changing execution prices. Saved sessions use the workspace database and stay separate from the main portfolio. **Simulate connection failure** runs an independent recovery test. The [gateway guide](FIX_GATEWAY.md) covers restart, replay and the optional standalone loopback server.
 
 ## Simulated exchange
 

@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from datetime import datetime, timedelta
 from pathlib import Path
 from threading import Barrier
@@ -54,8 +55,11 @@ class PaperTests(unittest.TestCase):
             self.engine = database_engine(Path(temp.name) / "test.sqlite3")
         self.addCleanup(self.engine.dispose)
         self.store = PaperStore(self.engine, cash=1_500_000, clock=lambda:self.clock)
-        self.client = self.enterContext(TestClient(create_app(store=self.store, run_dashboard=False),
-                                              base_url="http://127.0.0.1:8787"))
+        # Restart scenarios can shut down the first app and its workers while
+        # retaining the disposable database until the end of the test.
+        self.client_stack = self.enterContext(ExitStack())
+        self.client = self.client_stack.enter_context(TestClient(create_app(store=self.store, run_dashboard=False),
+                                                      base_url="http://127.0.0.1:8787"))
         self.token = self.client.get(API).json()["csrf"]
         self.headers = {"X-Edge-CSRF": self.token, "Idempotency-Key":"unique"}
 

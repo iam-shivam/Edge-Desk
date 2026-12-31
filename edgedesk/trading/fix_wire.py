@@ -27,12 +27,13 @@ def timestamp(value):
         raise ProtocolError("Invalid UTC timestamp.") from exc
 
 
-def encode(kind, seq, fields=None, *, sender=CLIENT, target=SERVER, original=None):
+def encode(kind, seq, fields=None, *, sender=CLIENT, target=SERVER, original=None, sent_at=None):
     values = {35: kind, 49: sender, 56: target, 34: seq}
     if original is not None:
         timestamp(original)
         values[43] = "Y"
-    values[52] = utc()
+    values[52] = sent_at or utc()
+    timestamp(values[52])
     if original is not None:
         values[122] = original
     for tag, value in (fields or {}).items():

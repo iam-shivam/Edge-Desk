@@ -4,6 +4,8 @@ A personal Python dashboard for comparing Indian equities, monitoring index opti
 
 ## Paper FIX 4.4 gateway
 
+**Try a correction and a trade bust.** Open [FIX gateway](Sample.html#fix) for a six-step, read-only walkthrough. For interactive use, run `PaperDesk.cmd` in demo mode and open [the local dashboard](http://127.0.0.1:8787/#fix). In **Trade lifecycle**, correct the ten-share INFY fill to ₹99.95. Preview the ₹0.50 credit, confirm it, then bust the corrected execution. The [trade lifecycle guide](docs/FIX_GATEWAY.md#trade-corrections-and-trade-busts) includes the exact balances, independent read-only drop copy, WebSocket replay and simulated risk alerts. The paper gateway never connects to an exchange.
+
 Double-click `TestFIX.cmd` or run `python -B -m edgedesk.trading.fix_gateway demo --quiet` with Python 3.11+. A local TCP client places a fictional 100-share order, receives fills of 40 and 10, then cancels the remaining 50. The test requires only Python.
 
 Start `PaperDesk.cmd` and open [FIX gateway](http://127.0.0.1:8787/#fix). Choose **Log on** and **Send paper buy**. Restart the app and verify the same 40 shares and working order. Choose **Send simulated flow** and **Cancel** to reach two matched fills, 50 shares and zero reserved cash. Each trader's simulation is saved separately from the main paper account.
