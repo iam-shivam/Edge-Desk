@@ -60,6 +60,7 @@ class Worker:
         self.engine, self.account, self.clock = engine, account, clock
         self.stop = Event()
         self.thread = None
+        self.monitor = None
         self.counts = dict(apply=0, ack=0, retry=0, dead=0, storage_errors=0)
 
     def revision(self, owner):
@@ -68,7 +69,7 @@ class Worker:
             scope = dict(account=self.account, owner=owner)
             fix = db.scalar(select(fix_schema.sessions.c.revision).filter_by(**scope)) or 0
             total = db.scalar(select(func.sum(heads.c.version)).select_from(heads).filter_by(**scope)) or 0
-            return fix + int(total)
+            return fix + int(total) + (self.monitor.revision(db, owner) if self.monitor else 0)
 
     def step(self, owner, epoch):
         if self.account != "demo":
@@ -108,6 +109,8 @@ class Worker:
             for _ in range(16):
                 if self.step(owner, epoch) not in ("apply","ack"):
                     break
+        if self.monitor:
+            self.monitor.poll()
 
     def loop(self):
         while not self.stop.is_set():
@@ -132,6 +135,7 @@ class Worker:
 
     def metrics(self):
         up = int(bool(self.thread and self.thread.is_alive()))
-        return (f"# TYPE edge_lifecycle_worker_up gauge\nedge_lifecycle_worker_up {up}\n" +
+        return ((self.monitor.metrics() if self.monitor else "") +
+                f"# TYPE edge_lifecycle_worker_up gauge\nedge_lifecycle_worker_up {up}\n" +
                 "".join(f"# TYPE edge_lifecycle_{k}_total counter\nedge_lifecycle_{k}_total {v}\n"
                         for k,v in self.counts.items()))

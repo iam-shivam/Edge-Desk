@@ -4,6 +4,8 @@
 
 The view follows the local dashboard's simulated FIX session. It does not route a trade, change broker balances or move securities. It calculates portfolio risk directly from simulated fills and working orders. Your separate [Margin Centre](MARGIN.md) practice account keeps its own capital, collateral and liquidation settings. Changing or rebuilding the lifecycle view cannot liquidate that account. Independent TCP sessions and the separate paper OMS are outside this feed.
 
+For transaction-level as-of queries, saved daily reports and background integrity checks, open [Financial history](http://127.0.0.1:8787/#accounting). The [late correction exercise](ACCOUNTING.md) shows how the original delivery and revised economic value coexist.
+
 ## Demonstrate a lost acknowledgement
 
 Use a fresh paper FIX session. Open the dashboard in two tabs if you want to watch the worker update the first tab while you operate the other.

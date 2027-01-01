@@ -1,5 +1,6 @@
 -r requirements.txt
 httpx==0.28.1
+hypothesis==6.135.26
 PyYAML==6.0.5
 fakeredis==2.42.0
 prometheus-client==0.27.0

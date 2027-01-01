@@ -2,6 +2,10 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Financial history and integrity
+
+Open [Financial history](http://127.0.0.1:8787/#accounting) in `PaperDesk.cmd` or try the [offline comparison](Sample.html#accounting). Compare an original paper close with later corrections, trace the recorded and effective dates, and investigate failed ledger and settlement checks. The [walkthrough](docs/ACCOUNTING.md) shows why a ₹2 correction can change trade cash while leaving delivered cash unchanged.
+
 ## Unified trade lifecycle
 
 Run `PaperDesk.cmd` and open [Trade lifecycle](http://127.0.0.1:8787/#lifecycle) or explore the [recorded example](Sample.html#lifecycle). Trace simulated FIX orders through fills, corrections, clearing and partial delivery. Compare filled risk with settled balances and reproduce an interrupted acknowledgement without duplicating a posting. [Walkthrough, recovery and API](docs/LIFECYCLE.md).

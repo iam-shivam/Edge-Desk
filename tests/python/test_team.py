@@ -98,6 +98,7 @@ class AccessTests(unittest.TestCase):
         book = self.client.get(API+path+"/clearing").json()
         self.assertEqual(book["outstanding"]["INFY"], 40)
         self.assertEqual(self.client.get(API+"paper/lifecycle").json()["epoch"],book["epoch"])
+        self.assertEqual(self.client.get(API+"paper/accounting").json()["epoch"],book["epoch"])
         margin = self.post("paper/margin",dict(expected=0, action="fund", amount=12345)).json()
         self.assertEqual(margin["capital"], 1012345)
         self.post("auth/logout",{})
@@ -111,6 +112,8 @@ class AccessTests(unittest.TestCase):
         self.assertFalse(trader["trace"])
         self.assertEqual(self.client.get(API+"paper/lifecycle?epoch="+book["epoch"]).status_code,409)
         self.assertEqual(self.client.get(API+"paper/lifecycle").json()["tail"],0)
+        self.assertEqual(self.client.get(API+"paper/accounting?epoch="+book["epoch"]).status_code,409)
+        self.assertEqual(self.client.get(API+"paper/accounting").json()["tail"],0)
         self.assertEqual(self.client.get(API+path+"/clearing").json()["executions"], [])
         self.assertEqual(self.client.get(API+"paper/margin").json()["capital"], 1000000)
         with self.client.websocket_connect("ws://127.0.0.1:8787/ws/v1/margin",headers={"origin":URL}) as ws:

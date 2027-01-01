@@ -80,7 +80,7 @@ const lifecycleDesk=(()=>{
   const session=r.archives.length?select('session','FIX session',[['','Current session'],...r.archives.map(k=>[k,'Archive · '+k.slice(0,8)])],r.archived?r.epoch:''):''
   const warning=r.error||({paused:'Projection committed. Resume to acknowledge it.',interrupt:'Pause after commit is armed.',reject:'Rejection drill is armed.'})[r.fault]||''
   return `<div class="row"><div class="actions">${badge(online?'Paper only':'Recorded example','due')}<small>${r.epoch?'Session '+esc(r.epoch.slice(0,8)):'No active session'}</small><small id="lc-live"></small></div>
-    <div class="actions">${session}${nav(49,'FIX gateway')+nav(50,'Clearing')+nav(51,'Margin Centre')+btn('export','Export')+(online?btn('refresh','Refresh'):'')}</div></div>
+    <div class="actions">${session}${nav(49,'FIX gateway')+nav(50,'Clearing')+nav(51,'Margin Centre')+nav(53,'Financial history')+btn('export','Export')+(online?btn('refresh','Refresh'):'')}</div></div>
     <p>${online?'One view of simulated orders, corrections, settlement and margin. No broker connection.':'40 INFY at ₹100 · Half the trade has settled. The entire 40-share position still counts towards risk.'}</p>
     <div role="alert"></div><div role="status" aria-live="polite"></div>
     ${online&&!r.worker?'<section class="ops-error">Worker offline. Balances update when it resumes.</section>':''}

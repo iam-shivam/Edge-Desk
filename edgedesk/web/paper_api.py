@@ -48,7 +48,7 @@ from edgedesk.settlement import statement_check
 from edgedesk.streaming.live_stream import LiveStream
 from edgedesk.trading.exchange import Exchange, delta
 from edgedesk.risk import margin_api, margin_store
-from edgedesk.settlement import lifecycle_api, lifecycle_worker
+from edgedesk.settlement import accounting_api, accounting_store, lifecycle_api, lifecycle_worker
 from edgedesk.trading import algorithm_api, exchange_api, fix_api, routing_api, intelligence_api
 from edgedesk.trading.intelligence_store import Intelligence
 from edgedesk.trading.exchange_journal import HistoryError
@@ -254,6 +254,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
         supervisor = _hub.supervisor
     margin = margin_store.Store(store.engine, source)
     lifecycle = lifecycle_worker.Worker(store.engine, source)
+    lifecycle.monitor = accounting_store.Monitor(store.engine, source)
     margin_enabled = source == "demo" and not store.scanner
     queue = Outbox(store.engine, source)
     dispatcher = OutboxWorker(queue)
@@ -360,6 +361,7 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
     app.state.release_admin_scope = _hub is None and source == "demo"
     app.state.lifecycle = lifecycle
     app.include_router(lifecycle_api.router(lifecycle, margin_enabled, token))
+    app.include_router(accounting_api.router(lifecycle, margin_enabled, token))
     app.state.margin = margin
     app.include_router(margin_api.router(margin, margin_enabled, token))
     app.state.daily_close = daily

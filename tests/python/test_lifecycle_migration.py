@@ -37,7 +37,8 @@ class UpgradeTests(unittest.TestCase):
                     return fix.run("personal",change)[0]
                 fix = fix_store.Store(engine,"demo",publish=clearing_store.publish)
                 # Simulate the previous publisher, which only had FIX and clearing.
-                with patch.object(lifecycle_outbox,"broker"), patch.object(lifecycle_outbox,"cleared"):
+                with patch.object(lifecycle_outbox,"broker",return_value=None), patch.object(
+                        lifecycle_outbox,"cleared",return_value=None):
                     submit(dict(action="logon"),"one")
                     book = submit(dict(action="new",symbol="INFY",kind="2",side="1",
                                        qty=40,tif="1",price=10000),"two")
@@ -55,6 +56,15 @@ class UpgradeTests(unittest.TestCase):
                 self.assertEqual((r["risk"]["market"],r["settled"]["INFY"],r["outstanding"]["INFY"]),
                                  (400000,20,20))
                 self.assertEqual(post()["ledger"],original["ledger"])
+                from edgedesk.settlement import accounting_store
+                from edgedesk.trading.paper_store import Conflict
+                history = accounting_store.run(engine,"demo","personal")
+                self.assertEqual(history["status"],"OK")
+                self.assertEqual(len(history["cuts"]),1)
+                self.assertTrue(history["cuts"][0]["legacy"])
+                self.assertEqual(history["revised"]["settled"]["INFY"],20)
+                with self.assertRaises(Conflict):
+                    accounting_store.run(engine,"demo","personal",through=0)
                 migrate("head")
                 self.assertEqual(lifecycle_store.run(engine,"demo","personal")["tail"],r["tail"])
             finally:

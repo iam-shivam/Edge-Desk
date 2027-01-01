@@ -5,7 +5,7 @@ import json
 
 from sqlalchemy import select
 
-from edgedesk.settlement import lifecycle_outbox
+from edgedesk.settlement import accounting_journal, lifecycle_outbox
 from edgedesk.settlement.clearing import Clearing, Inconsistent, decode, add, OPENING
 from edgedesk.settlement.clearing_schema import books, journal
 from edgedesk.trading import fix_store, oms_core
@@ -81,26 +81,27 @@ class Stream:
         else:
             db.execute(books.insert().values(**self.scope, **values))
         db.execute(journal.insert(), self.new)
-        lifecycle_outbox.cleared(db, self.scope, self.new, self.engine.batches)
+        published = lifecycle_outbox.cleared(db, self.scope, self.new, self.engine.batches)
         self.new.clear()
         self.exists = True
+        return published
 
 
 def publish(db, scope, epoch, session):
     """Part of the FIX commit, including the outgoing epoch on reset. No separate worker."""
-    lifecycle_outbox.broker(db, dict(account=scope[0], owner=scope[1], epoch=epoch), session.broker)
-    if not session.copies:
-        return
-    account, owner = scope
-    cursor = db.scalar(select(books.c.cursor).filter_by(account=account, owner=owner, epoch=epoch))
-    if cursor == len(session.copies):
-        return
-    try:
-        stream = Stream(db, account, owner, epoch)
-        stream.capture(session)
-        stream.flush(db)
-    except (TypeError, KeyError, ValueError, OverflowError) as exc:
-        raise fix_store.Damaged("Cannot commit paper clearing events.") from exc
+    published = lifecycle_outbox.broker(db, dict(account=scope[0], owner=scope[1], epoch=epoch), session.broker)
+    if session.copies:
+        account, owner = scope
+        cursor = db.scalar(select(books.c.cursor).filter_by(account=account, owner=owner, epoch=epoch))
+        if cursor != len(session.copies):
+            try:
+                stream = Stream(db, account, owner, epoch)
+                stream.capture(session)
+                published = stream.flush(db) or published
+            except (TypeError, KeyError, ValueError, OverflowError) as exc:
+                raise fix_store.Damaged("Cannot commit paper clearing events.") from exc
+    # Record the boundary once, after both the broker and any drop copies are published.
+    accounting_journal.record(db, published)
 
 
 def run(engine, account, owner, epoch=None, command=None, key=None, preview=False):
@@ -148,6 +149,6 @@ def run(engine, account, owner, epoch=None, command=None, key=None, preview=Fals
             if add(balances) != report["audit"]["effective"]:
                 raise Inconsistent("Clearing differs from the simulated broker.")
         if write:
-            stream.flush(db)
+            accounting_journal.record(db, stream.flush(db))
         return dict(mode="paper", epoch=selected, archived=archived, archives=archives, blocked=blocked,
                     revision=stream.revision, receipt=receipt, replayed=replayed, preview=preview, **report)

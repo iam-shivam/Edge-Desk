@@ -1,5 +1,6 @@
 # Local settings, downloaded tools and authentication material
 local/
+.hypothesis/
 .terraform/
 *.tfstate
 *.tfstate.*

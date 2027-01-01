@@ -66,12 +66,14 @@ def broker(db, scope, venue):
         return
     h["broker_hash"] = fingerprint
     append(db, scope, h, dict(version=1, kind="broker", data=data), now())
+    return h
 
 
 def cleared(db, scope, entries, batches):
     if scope["account"] != "demo" or not entries:
         return
     h = head(db, scope, create=True)
+    before = h["tail"]
     for row in entries:
         # A legacy FIX book can materialize the same verified clearing prefix on first write.
         if row["revision"] <= h["cleared"]:
@@ -82,3 +84,4 @@ def cleared(db, scope, entries, batches):
             envelope["data"]["members"] = batches[row["receipt"]["batch"]-1]["executions"]
         h["cleared"] = row["revision"]
         append(db, scope, h, envelope, row["created"])
+    return h if before != h["tail"] else None
