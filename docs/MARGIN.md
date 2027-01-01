@@ -4,6 +4,8 @@
 
 All prices, inventory, capital and risk rules here are fictional. This is a separate long-only simulation. The existing paper OMS still reserves the full cash value of a buy. Margin Centre can only reduce its own simulated positions. It cannot send orders, move real securities or withdraw money. See the [portfolio margin and automatic liquidation guide](LIQUIDATION.md) for opt-in models, recovery and historical replay.
 
+Open [Trade lifecycle](LIFECYCLE.md) for an automatically updated view of FIX exposure and delivery progress. This separate practice account still takes a one-time snapshot only.
+
 ## Exercise a margin call
 
 Use a fresh margin account. **Reset simulation** starts over after confirmation and retains the activity history. Every change has a review screen. **Refresh** reloads stored data. **Confirm all marks** explicitly accepts the five current simulated prices for another 15 minutes.

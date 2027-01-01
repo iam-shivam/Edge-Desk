@@ -39,6 +39,8 @@ Other checks
 
 ## Margin exercise
 
+Use [Trade lifecycle](LIFECYCLE.md) for continuous tracking of dashboard orders, amendments, clearing, settlements and portfolio margin.
+
 Use **Margin Centre → Copy FIX positions** on a fresh virtual account to copy filled quantities, costs and marks. This does not move cash, update the gateway or copy working orders. See [Margin Centre](MARGIN.md) for the independent simulation.
 
 ## Trade corrections and trade busts

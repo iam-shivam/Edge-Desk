@@ -2,6 +2,10 @@
 
 **Paper only.** This account has fictional capital, long-only holdings, a separate order book and a double-entry ledger. No endpoint sends an order to a broker. The earlier **Paper trades** tab still shows the scanner's separate, rule-based forward tests.
 
+## Trade lifecycle
+
+[Trade lifecycle](http://127.0.0.1:8787/#lifecycle) follows the dashboard FIX session automatically. See [the recovery exercise](LIFECYCLE.md) for a 40-share fill, 50% delivery and restart after a lost acknowledgement.
+
 ## Margin Centre
 
 See [portfolio risk and paper liquidation](LIQUIDATION.md) for optional automatic reductions, synthetic scenario floors, collateral limits and historical replay. Both models can run locally with SQLite.

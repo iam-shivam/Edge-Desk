@@ -191,7 +191,7 @@ const marginDesk=(()=>{
  function markup(r,tab,online,pending,message){
   const edit=online&&!pending&&!r.historical
   return `<div class="row"><div class="actions">${badge(r.historical?'Historical replay':online?'Paper only':'Recorded example','due')}<small>Revision ${r.revision} · ${r.calls} margin call${r.calls===1?'':'s'}</small><small id="mg-live"></small></div>
-    <div class="actions">${nav(49,'FIX gateway')+nav(50,'Clearing')+button('export','Export report')+(online?button('reload',r.historical?'Return to current':'Refresh'):'')}</div></div>
+    <div class="actions">${nav(49,'FIX gateway')+nav(50,'Clearing')+nav(52,'Trade lifecycle')+button('export','Export report')+(online?button('reload',r.historical?'Return to current':'Refresh'):'')}</div></div>
     <p class="mg-intro">${r.historical?'Read-only snapshot at '+at(r.now)+' IST. The current paper account can continue processing.':online?'Independent margin account · No broker connection. Capital, positions and collateral are simulated.':esc(r.caption||'Read-only example · A fall in INFY from ₹100 to ₹80 triggers a call. Pledging 50 fictional GILT units restores coverage.')}</p>
     ${r.historical?`<div class="mg-replay row"><strong>Saved revision ${r.revision} of ${r.head_revision} at load</strong><div class="actions">${r.revision>1?button('rev-'+(r.revision-1),'Previous'):''}${r.revision<r.head_revision?button('rev-'+(r.revision+1),'Next'):''}${button('reload','Exit replay',true)}</div></div>`:''}
     ${!online?`<div class="mg-mode">${button('demo-call','Pledge example')+button('demo-risk','Diversified portfolio')+button('demo-sale','Automatic recovery')}</div>`:''}

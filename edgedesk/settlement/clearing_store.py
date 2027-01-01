@@ -5,6 +5,7 @@ import json
 
 from sqlalchemy import select
 
+from edgedesk.settlement import lifecycle_outbox
 from edgedesk.settlement.clearing import Clearing, Inconsistent, decode, add, OPENING
 from edgedesk.settlement.clearing_schema import books, journal
 from edgedesk.trading import fix_store, oms_core
@@ -80,12 +81,14 @@ class Stream:
         else:
             db.execute(books.insert().values(**self.scope, **values))
         db.execute(journal.insert(), self.new)
+        lifecycle_outbox.cleared(db, self.scope, self.new, self.engine.batches)
         self.new.clear()
         self.exists = True
 
 
 def publish(db, scope, epoch, session):
     """Part of the FIX commit, including the outgoing epoch on reset. No separate worker."""
+    lifecycle_outbox.broker(db, dict(account=scope[0], owner=scope[1], epoch=epoch), session.broker)
     if not session.copies:
         return
     account, owner = scope

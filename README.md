@@ -2,6 +2,10 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Unified trade lifecycle
+
+Run `PaperDesk.cmd` and open [Trade lifecycle](http://127.0.0.1:8787/#lifecycle) or explore the [recorded example](Sample.html#lifecycle). Trace simulated FIX orders through fills, corrections, clearing and partial delivery. Compare filled risk with settled balances and reproduce an interrupted acknowledgement without duplicating a posting. [Walkthrough, recovery and API](docs/LIFECYCLE.md).
+
 ## Portfolio margin and automatic paper liquidation
 
 In [Margin Centre](http://127.0.0.1:8787/#margin), **Portfolio risk** compares classic charges with synthetic correlated losses and collateral limits. **Liquidation** previews or automates staged paper reductions after a deadline. Both modes start off. Replay earlier decisions in **Activity**. [Run the two-step demo](docs/LIQUIDATION.md) or open the [offline examples](Sample.html#margin).

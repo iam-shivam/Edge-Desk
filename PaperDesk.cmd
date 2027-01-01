@@ -23,6 +23,7 @@ copy /y requirements.txt ".venv\paper-requirements.txt" >nul
 echo FIX 4.4 simulator: http://127.0.0.1:8787/#fix
 echo Paper clearing and netting  http://127.0.0.1:8787/#clearing
 echo Margin Centre  http://127.0.0.1:8787/#margin
+echo Trade lifecycle  http://127.0.0.1:8787/#lifecycle
 echo Simulated market depth: http://127.0.0.1:8787/#depth
 echo Exchange recovery: http://127.0.0.1:8787/#exchange-recovery
 echo Execution quality: http://127.0.0.1:8787/#execution-quality

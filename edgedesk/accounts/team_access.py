@@ -25,6 +25,7 @@ PROTECTED = frozenset((
 ))
 # Explicit allow lists. Registering a new route alone does not make it available.
 READ = {
+    "/api/v1/paper/lifecycle": TRADE,
     "/api/v1/paper/margin": TRADE,
     "/api/v1/paper/fix": TRADE,
     "/api/v1/paper/fix/revision": TRADE,
@@ -57,6 +58,7 @@ READ = {
     AUTH + "/sessions": ALL,
 }
 WRITE = {
+    "/api/v1/paper/lifecycle": TRADE,
     "/api/v1/paper/margin": TRADE, "/api/v1/paper/margin/preview": TRADE,
     "/api/v1/paper/fix": TRADE, "/api/v1/paper/fix/probe": TRADE,
     "/api/v1/paper/fix/recovery": TRADE,

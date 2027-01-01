@@ -208,6 +208,7 @@ jobs:
           tests.python.test_fix_gateway tests.python.test_fix_api tests.python.test_fix_recovery
           tests.python.test_fix_lifecycle tests.python.test_clearing tests.python.test_clearing_api
           tests.python.test_margin_engine tests.python.test_liquidation tests.python.test_margin_api
+          tests.python.test_lifecycle tests.python.test_lifecycle_migration tests.python.test_lifecycle_api
           tests.python.test_exchange_recovery tests.python.test_execution_quality
           tests.python.test_algorithms
           tests.python.test_routing tests.python.test_venue_policy
@@ -253,6 +254,7 @@ jobs:
           python -B -m unittest -v
           tests.python.test_paper_api tests.python.test_risk_store.RiskStoreTests
           tests.python.test_fix_api tests.python.test_clearing_api tests.python.test_margin_api
+          tests.python.test_lifecycle_api
           tests.python.test_exchange_recovery.ExchangeRecoveryTests
           tests.python.test_algorithms.AlgorithmTests
           tests.python.test_routing.RoutingTests
@@ -294,6 +296,9 @@ jobs:
           curl -fsS http://127.0.0.1:8787/clearing.css -o /dev/null
           curl -fsS http://127.0.0.1:8787/margin.css -o /dev/null
           curl -fsS http://127.0.0.1:8787/margin.js -o /dev/null
+          curl -fsS http://127.0.0.1:8787/lifecycle.js -o /dev/null
+          curl -fsS http://127.0.0.1:8787/lifecycle.css -o /dev/null
+          curl -fsS http://127.0.0.1:8787/api/v1/paper/lifecycle | python -c "import json, sys; m=json.load(sys.stdin); assert m['mode']=='paper' and m['worker'] and m['phase']=='EMPTY'"
           curl -fsS http://127.0.0.1:8787/api/v1/paper/margin | python -c "import json, sys; m=json.load(sys.stdin); assert m['mode']=='paper' and m['verified'] and not m['exposure']"
           curl -fsS http://127.0.0.1:8787/api/v1/paper/fix/clearing | python -c "import json, sys; book=json.load(sys.stdin); assert book['mode']=='paper' and book['audit']['ok']"
           curl -fsS http://127.0.0.1:8787/api/v1/paper/fix | python -c "import json, sys; desk=json.load(sys.stdin); assert desk['mode']=='paper' and desk['stage']=='NEW' and desk['integrity']['ok']"

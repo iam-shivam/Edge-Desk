@@ -32,6 +32,8 @@ The desk offsets ₹8,080 of ₹14,040 gross cash movements. After half the deli
 - **Delivery versus payment.** Lock the earliest date first. A fully offset desk obligation closes as NETTED. Otherwise both sides of a transfer post together. A partial transfer rounds down to a whole proportional basket of shares. The remaining quantities' greatest common divisor determines the number of equal baskets. Fractions of a paise stay outstanding. A zero leg caused by rounding is rejected. A simulated failure or insufficient settled balances leaves both legs untouched. Retry against the remaining amount.
 - **Reconciliation.** Effective FIX fills must equal delivered amounts plus outstanding obligations, for each security and INR. Every delivery has an opposite clearing-house leg. The current book also checks the independent FIX positions and total cash change, including cash reserved for working orders. A FIX discrepancy blocks confirmation.
 
+The [Trade lifecycle](LIFECYCLE.md) dashboard tracks the same execution references and net settlement movements. Each source transaction appends versioned events for independent risk and delivery checks.
+
 ## Transaction boundary and recovery
 
 Migration `0024_paper_clearing` adds a journal and a checkpoint per account, owner and FIX epoch. In team mode each workspace uses its existing database scope. Only admins and traders can operate their own simulated books. The standalone TCP peer retains its existing independent storage.
