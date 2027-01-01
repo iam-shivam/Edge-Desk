@@ -27,7 +27,8 @@ def digest(*fields):
 def wake(state):
     if state["call"] and state["status"] == "MARGIN_CALL":
         return state["call"]["deadline"] - state["offset"]
-    return None
+    due = state["next_slice"]
+    return due-state["offset"] if due is not None else None
 
 
 def snapshot(db, scope, command):
@@ -46,7 +47,8 @@ def snapshot(db, scope, command):
 
 
 class Book:
-    def __init__(self, db, scope, at, create):
+    def __init__(self, db, scope, at, create, as_of=None):
+        self.historical = None
         self.scope = scope
         self.revision = 0
         self.seen = {}
@@ -70,6 +72,9 @@ class Book:
                 receipt = self.record(saved["request_id"], saved["command"], saved["created"])
                 if saved["revision"] != self.revision or saved["receipt"] != receipt:
                     raise Damaged("Inconsistent margin receipt.")
+                if as_of == self.revision:
+                    # apply() always builds a new state. Verify the entire tail before serving this one.
+                    self.historical = self.state, saved["created"]
             if (self.digest, self.revision, wake(self.state)) != (row["digest"], row["revision"], row["wake"]):
                 raise Damaged("Inconsistent margin history.")
         except (KeyError, TypeError, ValueError, OverflowError, IndexError) as exc:
@@ -115,28 +120,33 @@ class Store:
         self.engine, self.account, self.clock = engine, account, clock
         self.stop = Event()
         self.thread = None
-        self.errors = self.escalations = 0
+        self.errors = self.escalations = self.steps = 0
 
     def revision(self, owner):
         with transaction(self.engine, False) as db:
             return db.scalar(select(books.c.revision).filter_by(account=self.account, owner=owner)) or 0
 
     def run(self, owner, command=None, key=None, *, preview=False, scenario=(-1000, 300, 500),
-            deadline=False, before=None):
+            deadline=False, before=None, as_of=None):
+        if as_of is not None and (command is not None or deadline):
+            raise Conflict("Historical replay is read-only.")
+        if (deadline or command is not None) and self.account != "demo":
+            raise Conflict("Margin changes require a paper demo account.")
         writing = deadline or (command is not None and not preview)
         scope = dict(account=self.account, owner=owner)
         with transaction(self.engine, writing) as db:
             if writing:
                 interlock.require_open(db, self.account)
             at = int(self.clock())
-            book = Book(db, scope, at, writing)
+            book = Book(db, scope, at, writing, as_of)
             at = int(self.clock())  # A deadline can cross while waiting for the row lock.
             if deadline:
                 due = wake(book.state)
                 if due is None or due > at:
                     return False
-                book.record(f"deadline:{book.revision}", {"action":"deadline"}, at, db)
-                return True
+                action = "deadline" if book.state["status"] == "MARGIN_CALL" else "liquidate"
+                book.record(f"{action}:{book.revision}", {"action":action}, at, db)
+                return action
             receipt, replayed = None, False
             if command is not None:
                 saved = book.seen.get(key)
@@ -151,12 +161,19 @@ class Store:
                     if command["action"] == "import":
                         command = dict(command, snapshot=snapshot(db, scope, command))
                     receipt = book.record(key, command, at, db if writing else None)
-            history = [e for e in reversed(book.history) if before is None or e["revision"] < before]
+            state, revision = book.state, book.revision
+            if as_of is not None:
+                if book.historical is None:
+                    raise Conflict("Choose a saved revision in this margin account.")
+                state, at = book.historical
+                revision = as_of
+            history = [e for e in reversed(book.history[:revision]) if before is None or e["revision"] < before]
             page = history[:50]
-            return dict(**model.report(book.state, at), revision=book.revision, preview=preview,
+            return dict(**model.report(state, at), revision=revision, preview=preview,
+                        historical=as_of is not None, head_revision=book.revision,
                         replayed=replayed, receipt=receipt, history=page, verified=True,
                         next_before=page[-1]["revision"] if len(history) > len(page) else None,
-                        scenario=model.stress(book.state, *scenario))
+                        scenario=model.stress(state, *scenario))
 
     def scan(self):
         with transaction(self.engine, False) as db:
@@ -164,8 +181,11 @@ class Store:
                                 books.c.wake <= int(self.clock())).order_by(books.c.wake).limit(64)).all()
         for owner in owners:
             try:
-                if self.run(owner, deadline=True):
+                action = self.run(owner, deadline=True)
+                if action == "deadline":
                     self.escalations += 1
+                elif action == "liquidate":
+                    self.steps += 1
             except (Damaged, SQLAlchemyError):
                 self.errors += 1
                 logging.warning("Cannot verify or update a margin call. Retrying on the next scan.")
@@ -191,4 +211,5 @@ class Store:
     def metrics(self):
         return (f"# TYPE edge_margin_worker_up gauge\nedge_margin_worker_up {int(bool(self.thread and self.thread.is_alive()))}\n"
                 f"# TYPE edge_margin_escalations_total counter\nedge_margin_escalations_total {self.escalations}\n"
+                f"# TYPE edge_margin_liquidation_steps_total counter\nedge_margin_liquidation_steps_total {self.steps}\n"
                 f"# TYPE edge_margin_errors_total counter\nedge_margin_errors_total {self.errors}\n")

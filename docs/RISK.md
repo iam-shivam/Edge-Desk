@@ -4,7 +4,7 @@ Open **PaperDesk.cmd**, then [Portfolio risk](http://127.0.0.1:8787/#risk). One 
 
 **Sample.html** includes two fictional, precomputed reports. The original research server also shows examples. Only the local Paper Desk API stores private versions or runs background calculations. Positions and scenarios never submit or alter orders.
 
-[Margin Centre](MARGIN.md) models a separate fictional margin account. Portfolio risk snapshots remain research reports and do not feed collateral balances.
+[Margin Centre](MARGIN.md) models a separate fictional margin account. The [portfolio margin model](LIQUIDATION.md) in Margin Centre uses its own synthetic scenarios. Portfolio risk snapshots in the separate risk dashboard remain research reports and do not feed collateral balances.
 
 ## Try it
 

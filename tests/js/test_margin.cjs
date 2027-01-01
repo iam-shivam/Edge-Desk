@@ -32,3 +32,26 @@ ctx.accessDesk={team:()=>true}
 assert.match(markup(fixture,1,true,preview),/Request approval/)
 assert.doesNotMatch(markup(fixture,1,true,preview),/Confirm simulation/)
 console.log('Margin Centre offline example, call controls, previews and escaping passed')
+const risk=fixture.examples.risk,sale=fixture.examples.sale
+assert.equal(sale.recovery.plan.qty,50)
+assert.equal(sale.recovery.totals.shares,100)
+assert.equal(sale.recovery.plan.available,0)
+assert.equal(risk.portfolio.largest_bp,3333)
+assert.ok(risk.portfolio.free_change>0)
+assert.match(markup(risk,5,false),/Loss by scenario/)
+assert.match(markup(sale,6,false),/Close 50 INFY/)
+assert.match(markup(sale,6,false),/Auto-closed 100 INFY/)
+assert.match(markup(risk,5,true),/Review margin model/)
+assert.match(markup(sale,6,true),/Review switch to manual/)
+assert.match(markup(sale,3,true),/View snapshot/)
+for(let tab=0;tab<7;tab++){
+ const replay=markup({...sale,historical:true,head_revision:9},tab,true)
+ assert.match(replay,/Exit replay/)
+ assert.doesNotMatch(replay,/data-mgform|Confirm simulation|data-mg="pause"|Reset simulation/)
+ assert.doesNotMatch(markup(risk,tab,false),/data-mgform/)
+}
+const previewAuto={body:{action:'controls',controls:sale.controls},result:{...sale,receipt:sale.history[0]}}
+const draft=markup(fixture,6,true,previewAuto)
+assert.match(draft,/Automatic liquidation can cancel simulated orders/)
+assert.doesNotMatch(draft,/Request approval|Review switch to manual/)
+console.log('Portfolio scenarios, paper recovery, automatic controls and historical views passed')

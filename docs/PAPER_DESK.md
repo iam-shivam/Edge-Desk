@@ -4,6 +4,8 @@
 
 ## Margin Centre
 
+See [portfolio risk and paper liquidation](LIQUIDATION.md) for optional automatic reductions, synthetic scenario floors, collateral limits and historical replay. Both models can run locally with SQLite.
+
 [Margin Centre](http://127.0.0.1:8787/#margin) provides a separate virtual margin account with simulated order holds, mark-to-market P&L, collateral, haircuts and deadline monitoring. See [the guided exercise](MARGIN.md) for the margin call and approval paths.
 
 ## FIX clearing

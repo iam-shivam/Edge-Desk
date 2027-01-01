@@ -2,6 +2,10 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Portfolio margin and automatic paper liquidation
+
+In [Margin Centre](http://127.0.0.1:8787/#margin), **Portfolio risk** compares classic charges with synthetic correlated losses and collateral limits. **Liquidation** previews or automates staged paper reductions after a deadline. Both modes start off. Replay earlier decisions in **Activity**. [Run the two-step demo](docs/LIQUIDATION.md) or open the [offline examples](Sample.html#margin).
+
 ## Paper margin and collateral
 
 [Explore the offline example](Sample.html#margin) or start `PaperDesk.cmd` and open [Margin Centre](http://127.0.0.1:8787/#margin). Reserve and fill 350 INFY at ₹100, change the fictional mark to ₹80 and inspect the margin call. Pledge 50 GILT units to recover. The simulation keeps separate capital, can copy a FIX position snapshot, and never sends broker orders. [Walkthrough, formulas, team approvals and API](docs/MARGIN.md).

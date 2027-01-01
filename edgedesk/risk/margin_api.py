@@ -81,6 +81,20 @@ class Configure(Instruction):
     policy: Policy
 
 
+class RiskControls(Strict):
+    portfolio: bool
+    automatic: bool
+    correlation: Rate
+    cap_bp: Annotated[int, Field(ge=100, le=10000)]
+    clip: Annotated[int, Field(ge=1, le=1000)]
+    cost_bp: Annotated[int, Field(ge=0, le=50)]
+
+
+class ConfigureRisk(Instruction):
+    action: Literal["controls"]
+    controls: RiskControls
+
+
 class Advance(Instruction):
     action: Literal["advance"]
     minutes: Annotated[int, Field(ge=1, le=1440)]
@@ -97,7 +111,7 @@ class Import(Instruction):
 
 
 Command = Annotated[Position | Cancel | Fill | Transfer | Haircut | Mark | Fund | Configure |
-                    Advance | Control | Import, Field(discriminator="action")]
+                    Advance | Control | Import | ConfigureRisk, Field(discriminator="action")]
 
 
 def router(store, enabled, token):
@@ -125,8 +139,9 @@ def router(store, enabled, token):
     def read(request: Request, shock: Annotated[int, Query(ge=-9000, le=9000)] = -1000,
              volatility: Annotated[int, Query(ge=0, le=10000)] = 300,
              haircut: Annotated[int, Query(ge=0, le=10000)] = 500,
+             as_of: Annotated[int, Query(gt=0, le=10**12)] | None = None,
              before: Annotated[int, Query(gt=0, le=10**12)] | None = None):
-        return invoke(request, scenario=(shock, volatility, haircut), before=before)
+        return invoke(request, scenario=(shock, volatility, haircut), before=before, as_of=as_of)
 
     @routes.post("/preview")
     def preview(request: Request, body: Command, key: Key):

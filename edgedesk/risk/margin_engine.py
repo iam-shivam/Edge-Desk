@@ -2,6 +2,8 @@
 from copy import deepcopy
 from datetime import datetime
 
+from edgedesk.risk import liquidation, portfolio_margin
+from edgedesk.risk.portfolio_margin import charge
 from edgedesk.trading import oms_core
 from edgedesk.trading.fix_broker import MARKS
 
@@ -14,8 +16,14 @@ CAP = 1_500_000
 MAX_BALANCE = 1_000_000_000_000
 
 
-def charge(value, bp):
-    return (value * bp + 9999) // 10000
+# Activation is always per simulated owner. Existing journals stay on classic margin.
+CONTROLS = dict(portfolio=False, automatic=False, correlation=3500, cap_bp=6000,
+                clip=100, cost_bp=0)
+
+
+def asset_cap(state):
+    controls = state["controls"]
+    return CAP * controls["cap_bp"] // 10000 if controls["portfolio"] else CAP
 
 
 def day(at):
@@ -24,6 +32,8 @@ def day(at):
 
 def new(at):
     return dict(opened=at, capital=1_000_000, realized=0, positions={}, orders={},
+                controls=dict(CONTROLS), next_slice=None,
+                totals=dict(sales=0, shares=0, cancelled=0, cost=0),
                 next_order=1, policy=dict(DEFAULT), call=None, calls=0, status="HEALTHY",
                 day=day(at), opening_pnl=0, offset=0, source=None,
                 marks={**MARKS, **{s: row[1] for s, row in INVENTORY.items()}},
@@ -37,9 +47,10 @@ def collateral(state, symbol, shock=0, extra=0):
     gross = mark * asset["pledged"]
     rate = min(10000, asset["haircut"] + extra)
     net = gross * (10000 - rate) // 10000
+    limit = asset_cap(state)
     return dict(symbol=symbol, units=INVENTORY[symbol][0], pledged=asset["pledged"],
                 free=INVENTORY[symbol][0]-asset["pledged"], haircut=rate, mark=mark,
-                gross=gross, deduction=gross-net, capped=max(0, net-CAP), eligible=min(CAP, net))
+                gross=gross, deduction=gross-net, capped=max(0, net-limit), eligible=min(limit, net))
 
 
 def mark_to_market(state, shock=0, volatility=0, extra_haircut=0):
@@ -68,6 +79,10 @@ def mark_to_market(state, shock=0, volatility=0, extra_haircut=0):
                          concentration=charge(max(0, gross-policy["threshold"]), policy["concentration"])))
     result = {k:sum(row[k] for row in rows) for k in
               ("exposure", "market", "initial", "maintenance", "reserved", "unrealized", "concentration")}
+    analysis = portfolio_margin.compare(rows, policy, state["controls"], volatility, pledges, CAP)
+    result["portfolio"] = analysis
+    if state["controls"]["portfolio"]:
+        result.update(initial=analysis["initial"], maintenance=analysis["maintenance"])
     pnl = state["realized"] + result["unrealized"]
     cash_equity = state["capital"] + pnl
     equity = cash_equity + eligible
@@ -106,9 +121,70 @@ def report(state, at):
     return dict(**m, mode="paper", status=status, now=now, policy=state["policy"],
                 call=state["call"], calls=state["calls"], stale=stale(state, now),
                 stale_after=STALE_SECONDS, source=state["source"], stamps=state["stamps"],
-                orders=list(state["orders"].values()), cap=CAP,
+                orders=list(state["orders"].values()), cap=asset_cap(state),
+                controls=dict(state["controls"]), recovery=recovery(state, now, m),
                 buying_power=max(0, m["available"]) * 10000 // state["policy"]["initial"]
                 if not state["call"] and not stale(state, now) else 0)
+
+
+def project_sale(state, symbol, qty, cost):
+    # Closing at the mark realizes existing P&L. Only execution cost reduces equity.
+    positions = dict(state["positions"])
+    pos = positions[symbol]
+    value = qty * state["marks"][symbol]
+    positions[symbol] = dict(qty=pos["qty"]-qty, cost=pos["cost"])
+    simulated = dict(state, positions=positions, realized=state["realized"]+value-cost)
+    return mark_to_market(simulated)
+
+
+def next_action(state, metrics):
+    def project(symbol, qty, cost):
+        return project_sale(state, symbol, qty, cost)
+    return liquidation.choose(state, metrics, project)
+
+
+def recovery(state, now, metrics):
+    call = state["call"]
+    automatic = state["controls"]["automatic"]
+    plan = None
+    due = None
+    if not call:
+        phase = "ARMED" if automatic else "OFF"
+    elif not state["positions"] and not state["orders"]:
+        phase = "DEFAULTED" if now >= call["deadline"] else "FUNDING_REQUIRED"
+    elif stale(state, now):
+        phase = "STALE"
+    else:
+        plan = next_action(state, metrics)
+        if not automatic:
+            phase = "MANUAL"
+        else:
+            due = state["next_slice"] or call["deadline"]
+            phase = "GRACE" if now < call["deadline"] else "WAITING" if now < due else "DUE"
+    return dict(phase=phase, due=due, plan=plan, totals=dict(state["totals"]),
+                interval=liquidation.INTERVAL)
+
+
+def liquidate(state, now, before):
+    """Internal worker step. Always recompute after the database lock is acquired."""
+    require(state["call"] and state["controls"]["automatic"] and state["next_slice"] is not None
+            and now >= state["next_slice"] and now >= state["call"]["deadline"],
+            "No paper liquidation is due.")
+    if stale(state, now):
+        return "Paused automatic recovery for stale prices", dict(kind="pause")
+    plan = next_action(state, before)
+    require(plan, "No exposure remains to reduce.")
+    totals = state["totals"]
+    if plan["kind"] == "cancel":
+        change(state, dict(action="cancel", order=plan["order"]), now)
+        totals["cancelled"] += 1
+        return f"Auto-cancelled order {plan['order']} · {plan['symbol']}", plan
+    change(state, dict(action="close", symbol=plan["symbol"], qty=plan["qty"]), now)
+    state["realized"] -= plan["cost"]
+    totals["sales"] += 1
+    totals["shares"] += plan["qty"]
+    totals["cost"] += plan["cost"]
+    return f"Auto-closed {plan['qty']} {plan['symbol']}", plan
 
 
 def stress(state, shock, volatility, haircut):
@@ -188,6 +264,11 @@ def change(state, cmd, now):
         state["capital"] += cmd["amount"]
         require(state["capital"] <= MAX_BALANCE, "Simulation capital limit reached.")
         return "Added virtual cash"
+    if action == "controls":
+        state["controls"] = dict(cmd["controls"])
+        mode = "Portfolio" if state["controls"]["portfolio"] else "Classic"
+        enabled = "on" if state["controls"]["automatic"] else "off"
+        return f"{mode} margin · automatic liquidation {enabled}"
     if action == "policy":
         p = cmd["policy"]
         require(p["initial"] > p["maintenance"], "Initial margin must exceed maintenance.")
@@ -219,8 +300,16 @@ def apply(current, cmd, at):
     now = at + s["offset"]
     if s["day"] != day(now):
         s.update(day=day(now), opening_pnl=before["pnl"])
-    message = "Opened fresh simulation" if action=="reset" else (
-        "Call deadline reached" if action=="deadline" else change(s, cmd, now))
+    details = {}
+    if action == "liquidate":
+        message, decision = liquidate(s, now, before)
+        details["liquidation"] = decision
+    elif action == "reset":
+        message = "Opened fresh simulation"
+    elif action == "deadline":
+        message = "Call deadline reached"
+    else:
+        message = change(s, cmd, now)
     now = at + s["offset"]
     after = mark_to_market(s)
     if action in ("reserve", "fill", "release"):
@@ -236,6 +325,11 @@ def apply(current, cmd, at):
                          shortfall=after["shortfall"])
     elif status == "RECOVERED":
         s["call"] = None
+    if (status == "RESTRICTED" and s["controls"]["automatic"]
+            and (s["positions"] or s["orders"]) and not stale(s, now)):
+        s["next_slice"] = now+liquidation.INTERVAL if action == "liquidate" else s["next_slice"] or now
+    else:
+        s["next_slice"] = None
     s["status"] = status
     transition = status if status != current["status"] else None
     return s, dict(message=message, action=action, at=now, status=status, transition=transition,
@@ -243,7 +337,30 @@ def apply(current, cmd, at):
                    usage=after["usage"], eligible=after["eligible"], shortfall=after["shortfall"],
                    call_id=(s["call"] or current["call"] or {}).get("id"),
                    reserved_change=after["reserved"]-before["reserved"],
-                   collateral_change=after["eligible"]-before["eligible"])
+                   collateral_change=after["eligible"]-before["eligible"], **details)
+
+
+def sample_book(commands, caption):
+    at = 1800000000
+    state, history = new(at), []
+    for revision, command in enumerate(commands, 1):
+        at += 1
+        state, entry = apply(state, command, at)
+        history.insert(0, dict(revision=revision, **entry))
+    return dict(**report(state, at), revision=len(history), history=history, caption=caption,
+                scenario=stress(state, -1000, 300, 500))
+
+
+def examples():
+    risk = [dict(action="controls", controls=dict(CONTROLS, portfolio=True))]
+    for order, (symbol, qty) in enumerate((("INFY", 100), ("RELIANCE", 80), ("TCS", 50)), 1):
+        risk.extend((dict(action="reserve", symbol=symbol, qty=qty), dict(action="fill", order=order, qty=qty)))
+    sale = [dict(action="controls", controls=dict(CONTROLS, automatic=True)),
+            dict(action="reserve", symbol="INFY", qty=350), dict(action="fill", order=1, qty=350),
+            dict(action="mark", symbol="INFY", price=8000), dict(action="advance", minutes=5),
+            dict(action="liquidate"), dict(action="fund", amount=100000)]
+    return dict(risk=sample_book(risk, "Three equal holdings · Compare classic margin with the fictional portfolio model."),
+                sale=sample_book(sale, "Frozen example · A ₹1,000 deposit after the first 100 shares reduces the next sale to 50 shares."))
 
 
 def example():
@@ -254,5 +371,5 @@ def example():
         at += 60
         state, entry = apply(state, cmd, at)
         history.insert(0, dict(revision=len(history)+1, **entry))
-    return dict(**report(state, at), revision=len(history), history=history,
+    return dict(**report(state, at), revision=len(history), history=history, examples=examples(),
                 scenario=stress(state, -1000, 300, 500))

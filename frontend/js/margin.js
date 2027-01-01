@@ -2,7 +2,7 @@
 const marginDesk=(()=>{
  const {view,live,request,nav,save,badge,cash,pnl}=ops
  const url='/api/v1/paper/margin'
- const tabs=['Positions','Collateral','Stress lab','Activity','Policy']
+ const tabs=['Positions','Collateral','Stress lab','Activity','Policy','Portfolio risk','Liquidation']
  const percent=v=>v==null?'—':(v/100).toLocaleString('en-IN',{maximumFractionDigits:2})+'%'
  const amount=v=>(v/100).toFixed(2)
  const at=t=>new Date(t*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',hour12:false,day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'})
@@ -35,7 +35,7 @@ const marginDesk=(()=>{
   return `${r.call?`<section class="mg-call" role="alert"><div class="row"><h2>Margin call #${r.call.id}</h2>${status(r.status)}</div>
     <p>Maintenance shortfall <strong>${cash(r.shortfall)}</strong> · Restore initial coverage with <strong>${cash(r.restore)}</strong> · Deadline ${at(r.call.deadline)} IST</p>
     New orders, fills and collateral releases are blocked. Add paper cash, pledge assets, reduce positions or cancel open orders.
-    ${editable?`<div class="actions">${button('tab-1','Manage collateral')+button('tab-0','Review positions')}</div>`:''}</section>`:''}
+    ${editable?`<div class="actions">${button('tab-1','Manage collateral')+button('tab-0','Review positions')+button('tab-6','Liquidation plan')}</div>`:''}</section>`:''}
     ${r.stale.length?`<section class="ops-review">Stale marks · ${r.stale.map(esc).join(', ')}. Last values remain visible. Confirm current paper prices before increasing risk.</section>`:''}`
  }
  function positions(r,edit){
@@ -85,6 +85,7 @@ const marginDesk=(()=>{
    ${rows.length?`<div class="mg-bars" aria-label="Usage by event, oldest first">${values.map((v,i)=>`<span title="r${rows[i].revision} · ${percent(rows[i].usage)}" style="height:${Math.max(3,v/1.5)}%;background:${v>=100?'var(--r)':v>=80?'var(--amber)':'var(--a)'}"></span>`).join('')}</div><small>Usage per event · oldest first · chart capped at 150%</small>`:''}
    ${table(['Revision','Time · IST','Event','State','Equity','Initial','Free','Credit change'],r.history.map(h=>[
     h.revision,at(h.at),esc(h.message),status(h.status),cash(h.equity),cash(h.initial),pnl(h.available),pnl(h.collateral_change)]),'No activity yet.')}
+   ${edit&&r.revision?form('replay',field('Replay saved revision','as_of',r.history[0]?.revision||1,r.revision),'View snapshot'):''}
    ${edit?`<div class="actions">${r.next_before?button('older','Older entries'):''}${r.history[0]?.revision!==r.revision&&r.revision?button('latest','Latest'):''}</div>`:''}</section>`
  }
  function policy(r,edit){
@@ -96,6 +97,73 @@ const marginDesk=(()=>{
    ${edit?form('policy',fields,'Review policy',true):`<fieldset disabled>${fields}</fieldset>`}</section>`
  }
 
+ function portfolio(r,edit){
+  const p=r.portfolio,c=r.controls,active=c.portfolio
+  const legend=[...r.positions.map(o=>o.symbol)]
+  const share=(v,t)=>t?100*v/t:0
+  const limits=field('Correlation %','correlation',amount(c.correlation),100,.01,0)
+    +field('Per asset · % of ₹15,000','cap_bp',amount(c.cap_bp),100,.01,1)
+  const method='<label>Margin model'+options('portfolio',active?[['1','Portfolio'],['0','Classic']]:[['0','Classic'],['1','Portfolio']])+'</label>'
+  const items=[['Initial required',p.classic,p.initial],['Maintenance',p.classic_maintenance,p.maintenance],
+   ['Collateral credit',p.classic_credit,p.credit],['Free margin',r.cash_equity+p.classic_credit-p.classic,r.cash_equity+p.credit-p.initial]]
+  return `<div class="mg-risk-layout">
+   <section class="mg-compare"><div class="row"><h2>Margin comparison</h2>${badge(active?'Portfolio active':'Classic active','ok')}</div>
+    <p>Switching to portfolio margin changes free margin by <strong>${pnl(p.free_change)}</strong> versus classic.</p>
+    ${table(['Requirement','Classic','Portfolio'],items.map(([name,a,b])=>[name,cash(a),cash(b)]))}
+    <div class="mg-legend"><small>Largest holding · ${percent(p.largest_bp)}</small><small>Correlation · ${percent(c.correlation)}</small></div>
+   </section>
+   <section class="mg-shocks"><div class="row"><h2>Loss by scenario</h2>${badge('Simulated','due')}</div>
+    <p>${p.gross?'Worst scenario · '+esc(p.worst)+' · '+cash(p.worst_loss):'Fill a paper position to compare losses.'}</p>
+    ${p.scenarios.map(s=>`<div class="mg-shock"><div class="row"><span>${esc(s.name)}</span><strong>${cash(s.loss)}</strong></div>
+     <div class="mg-stack" role="img" aria-label="${legend.map(k=>esc(k)+' '+cash(s.losses[k])).join(' · ')}">${legend.map((k,i)=>`<i class="mg-c${i}" style="width:${share(s.losses[k],p.worst_loss)}%" title="${esc(k)} · ${cash(s.losses[k])}"></i>`).join('')}</div></div>`).join('')}
+    <div class="mg-legend">${legend.map((k,i)=>`<small><i class="mg-c${i}"></i>${esc(k)}</small>`).join('')}</div>
+   </section></div>
+   <section><div class="row"><h2>Portfolio requirement</h2><strong>${cash(p.initial)}</strong></div>
+    <div class="mg-components">${[['Diversified base',p.normal],['Scenario add-on',p.scenario_addon],['Concentration',p.concentration],['Liquidity',p.liquidity],['Buy orders',p.reserves]].map(([name,v])=>`<div><small>${name}</small><strong>${cash(v)}</strong></div>`).join('')}</div>
+    <small>Filled exposure ${cash(p.gross)} · Risk equivalent ${cash(p.equivalent)} · After 80% floor ${cash(p.effective)} · Diversification saves ${cash(p.diversification)} before scenarios.</small>
+   </section>
+   <section><h2>Portfolio settings</h2><p>Only filled positions diversify. The worst loss sets a floor on the base charge. Each asset can supply up to ${cash(p.cap)} of credit under portfolio margin. This cuts credit by ${cash(p.credit_reduction)} at current pledges.</p>
+    ${edit?form('portfolio',method+limits,'Review margin model',true):`<small>Per asset limit · ${percent(c.cap_bp)} of the classic cap</small>`}</section>`
+ }
+ function liquidation(r,edit){
+  const a=r.recovery,c=r.controls,t=a.totals,plan=a.plan
+  const explanation={
+   OFF:'Automatic liquidation is off. A call can be resolved manually by the account owner.',
+   ARMED:'Monitoring for a margin call. Automatic reductions begin only after the grace period.',
+   MANUAL:'Preview only. To run this plan, enable automatic liquidation below.',
+   STALE:'Automatic recovery is paused. Confirm current marks before resuming.',
+   GRACE:'The call can still be covered with a deposit, collateral or a smaller position.',
+   WAITING:'Balances will be checked again before the next reduction.',
+   DUE:'The next worker scan will recheck this account and take one step.',
+   FUNDING_REQUIRED:'There are no open orders or positions left. Add virtual funds or collateral.',
+   DEFAULTED:'All exposure is gone. A deficit remains. Add virtual funds or eligible collateral to recover.'
+  }
+  const action=plan?.kind==='cancel'?'Cancel order #'+plan.order+' · '+esc(plan.symbol):
+   plan?`Close ${plan.qty} ${esc(plan.symbol)} at ${cash(plan.price)}`:'No reduction planned'
+  const next=plan?.kind==='sell'?`<div class="mg-components">
+    <div><small>Estimated cost</small><strong>${cash(plan.cost)}</strong></div>
+    <div><small>Margin released, net</small><strong>${pnl(plan.relief)}</strong></div>
+    <div><small>Free after sale</small><strong>${pnl(plan.available)}</strong></div></div>`:''
+  const choices=c.automatic?[['1','Automatic after deadline'],['0','Manual only']]:[['0','Manual only'],['1','Automatic after deadline']]
+  const fields='<label>Recovery mode'+options('automatic',choices)+'</label>'+field('Shares per step','clip',c.clip,1000)
+   +field('Base cost · bp','cost_bp',c.cost_bp,50,1,0)
+  const events=r.history.filter(h=>h.liquidation||h.transition||['controls','deadline','fund','pledge'].includes(h.action))
+  return `<div class="mg-risk-layout">
+   <section class="mg-next"><div class="row"><h2>Next paper action</h2>${badge(a.phase.replaceAll('_',' '),['STALE','DEFAULTED','FUNDING_REQUIRED'].includes(a.phase)?'bad':c.automatic?'ok':'due')}</div>
+    <strong class="mg-decision">${action}</strong>
+    <p>${explanation[a.phase]}</p>${next}
+    <small>${a.due?'Eligible from '+at(a.due)+' IST · ':''}The worker checks every ${a.interval} seconds.</small>
+    ${edit&&c.automatic?`<div class="actions">${button('pause','Review switch to manual')}</div>`:''}
+   </section>
+   <section><div class="row"><h2>Recovery totals</h2><small>Since reset</small></div>
+    <div class="mg-values">${[['Orders cancelled',t.cancelled],['Simulated sales',t.sales],['Shares closed',t.shares],['Execution cost',cash(t.cost)],['Still needed',cash(r.restore)]].map(([label,v])=>`<div class="row"><span>${label}</span><strong>${v}</strong></div>`).join('')}</div>
+   </section></div>
+   <section><h2>Liquidation settings</h2><p>Cancel open buys first, then reduce one holding at a time. Each step uses fresh balances. Cost per share uses the base rate for INFY, twice that for RELIANCE and three times for TCS. 100 bp = 1%.</p>
+    ${edit?form('liquidation',fields,'Review recovery settings',true):`<small>${c.automatic?'Automatic':'Manual'} · up to ${c.clip} shares · ${c.cost_bp} bp base cost</small>`}</section>
+   <section><div class="row"><h2>Recovery timeline</h2>${button('tab-3','View activity')}</div>
+   ${table(['Revision','Time · IST','Event','Cost','Free margin','State'],events.map(h=>[
+    h.revision,at(h.at),esc(h.message),h.liquidation?cash(h.liquidation.cost||0):'—',pnl(h.available),status(h.status)]),'No recovery events on this page.')}</section>`
+ }
  function toolsPanel(r){
   const marks=[...r.positions.map(p=>[p.symbol,p.price]),...r.collateral.map(a=>[a.symbol,a.mark])]
   const choices=marks.map(([s,p])=>[s,s+' · '+cash(p)])
@@ -108,7 +176,10 @@ const marginDesk=(()=>{
  const approval=body=>typeof accessDesk!=='undefined'&&accessDesk.team()&&['pledge','release','haircut'].includes(body.action)
  function review(r,p){
   const v=p.result,b=p.body
-  const detail=({reset:'This clears only the simulation. Earlier events stay in Activity.',
+  const detail=({controls:b.controls?
+    (b.controls.portfolio?'Portfolio margin · '+percent(b.controls.correlation)+' correlation · '+percent(b.controls.cap_bp)+' asset cap. ':'Classic margin. ')+
+    (b.controls.automatic?'Automatic liquidation can cancel simulated orders and close up to '+b.controls.clip+' shares per step after the call deadline. Base cost '+b.controls.cost_bp+' bp.':'Only manual recovery will be available.'):'',
+   reset:'This clears only the simulation. Earlier events stay in Activity.',
    import:'Copies filled quantities, costs and marks once. Your virtual capital is unchanged.',
    mark:esc(b.symbol)+' at '+cash(b.price),fund:'Virtual deposit of '+cash(b.amount),
    haircut:esc(b.symbol)+' · '+percent(b.bp), policy:'New policy · '+percent(v.policy.initial)+' initial and '+percent(v.policy.maintenance)+' maintenance.'})[b.action]||''
@@ -118,19 +189,23 @@ const marginDesk=(()=>{
    <div class="actions">${button('apply',approval(b)?'Request approval':'Confirm simulation',true)+button('dismiss','Back')}</div></section>`
  }
  function markup(r,tab,online,pending,message){
-  const edit=online&&!pending
-  return `<div class="row"><div class="actions">${badge(online?'Paper only':'Recorded example','due')}<small>Revision ${r.revision} · ${r.calls} margin call${r.calls===1?'':'s'}</small><small id="mg-live"></small></div>
-    <div class="actions">${nav(49,'FIX gateway')+nav(50,'Clearing')+button('export','Export report')+(online?button('reload','Refresh'):'')}</div></div>
-    <p class="mg-intro">${online?'Independent margin account · No broker connection. Capital, positions and collateral are simulated.':'Read-only example · A fall in INFY from ₹100 to ₹80 triggers a call. Pledging 50 fictional GILT units restores coverage.'}</p>
+  const edit=online&&!pending&&!r.historical
+  return `<div class="row"><div class="actions">${badge(r.historical?'Historical replay':online?'Paper only':'Recorded example','due')}<small>Revision ${r.revision} · ${r.calls} margin call${r.calls===1?'':'s'}</small><small id="mg-live"></small></div>
+    <div class="actions">${nav(49,'FIX gateway')+nav(50,'Clearing')+button('export','Export report')+(online?button('reload',r.historical?'Return to current':'Refresh'):'')}</div></div>
+    <p class="mg-intro">${r.historical?'Read-only snapshot at '+at(r.now)+' IST. The current paper account can continue processing.':online?'Independent margin account · No broker connection. Capital, positions and collateral are simulated.':esc(r.caption||'Read-only example · A fall in INFY from ₹100 to ₹80 triggers a call. Pledging 50 fictional GILT units restores coverage.')}</p>
+    ${r.historical?`<div class="mg-replay row"><strong>Saved revision ${r.revision} of ${r.head_revision} at load</strong><div class="actions">${r.revision>1?button('rev-'+(r.revision-1),'Previous'):''}${r.revision<r.head_revision?button('rev-'+(r.revision+1),'Next'):''}${button('reload','Exit replay',true)}</div></div>`:''}
+    ${!online?`<div class="mg-mode">${button('demo-call','Pledge example')+button('demo-risk','Diversified portfolio')+button('demo-sale','Automatic recovery')}</div>`:''}
     <div role="alert"></div>${message?`<div role="status" class="ops-success">${esc(message)}</div>`:''}
     ${pending?review(r,pending):''}${notices(r,edit)}${overview(r)}
-    <div class="mg-nav">${tabs.map((label,i)=>`<button data-mg="tab-${i}" type="button" aria-pressed="${tab===i}" ${pending?'disabled':''}>${label}</button>`).join('')}</div>
-    ${[positions,collateral,lab,activity,policy][tab](r,edit)}
+    <div class="mg-nav">${[0,5,6,1,2,3,4].map(i=>`<button data-mg="tab-${i}" type="button" aria-pressed="${tab===i}" ${pending?'disabled':''}>${tabs[i]}${(i===5&&r.controls.portfolio)||(i===6&&r.controls.automatic)?' · On':''}</button>`).join('')}</div>
+    ${[positions,collateral,lab,activity,policy,portfolio,liquidation][tab](r,edit)}
     ${edit?toolsPanel(r):''}`
  }
- function instruction(f){
+ function instruction(f,r){
   const a=f.dataset.mgform,values=new FormData(f),n=k=>Number(values.get(k)),paise=k=>Math.round(n(k)*100),symbol=values.get('symbol')
   switch(a){
+   case 'portfolio':return {action:'controls',controls:{...r.controls,portfolio:n('portfolio')===1,correlation:paise('correlation'),cap_bp:paise('cap_bp')}}
+   case 'liquidation':return {action:'controls',controls:{...r.controls,automatic:n('automatic')===1,clip:n('clip'),cost_bp:n('cost_bp')}}
    case 'reserve':case 'close':return {action:a,symbol,qty:n('qty')}
    case 'collateral':return {action:values.get('type'),symbol,qty:n('qty')}
    case 'fill':return {action:a,order:n('order'),qty:n('qty')}
@@ -162,7 +237,7 @@ const marginDesk=(()=>{
    target.scrollIntoView({block:'nearest'})
   }
   function feedStatus(label){
-   if(query('#mg-live'))query('#mg-live').textContent=label
+   if(query('#mg-live'))query('#mg-live').textContent=r?.historical?'Read only':label
   }
   async function execute(kind,extra={}){
    if(!online||busy)return
@@ -189,7 +264,9 @@ const marginDesk=(()=>{
      if(pending.body.action==='reset')tab=0
      pending=null
     }else{
-     r=await request(url+(kind==='older'?'?before='+r.next_before:''))
+     const filter=kind==='older'?'?before='+r.next_before:kind==='replay'?'?as_of='+extra.revision:''
+     r=await request(url+filter)
+     if(kind==='replay')tab=5
      pending=null
     }
     loaded=Date.now()
@@ -200,7 +277,9 @@ const marginDesk=(()=>{
   }
   root.addEventListener('submit',e=>{
    e.preventDefault()
-   if(!busy&&!pending&&online&&e.target.dataset.mgform)execute('preview',instruction(e.target))
+   if(busy||pending||!online||r?.historical||!e.target.dataset.mgform)return
+   if(e.target.dataset.mgform==='replay')return execute('replay',{revision:Number(new FormData(e.target).get('as_of'))})
+   execute('preview',instruction(e.target,r))
   })
   root.addEventListener('click',e=>{
    const k=e.target.closest('button')?.dataset.mg
@@ -210,7 +289,18 @@ const marginDesk=(()=>{
     return save('paper-margin.json',JSON.stringify(data,null,2),'application/json')
    }
    if(k.startsWith('tab-')&&!pending){tab=Number(k.slice(4));message='';return paint()}
-   if(!online)return
+   if(!online){
+    if(k.startsWith('demo-')&&D.marginExample.examples){
+     const type=k.slice(5)
+     r=type==='call'?D.marginExample:D.marginExample.examples[type]
+     tab=type==='call'?1:type==='risk'?5:6
+     paint()
+    }
+    return
+   }
+   if(k.startsWith('rev-')&&r.historical)return execute('replay',{revision:Number(k.slice(4))})
+   if(r?.historical&&k!=='reload')return
+   if(k==='pause'&&!pending)return execute('preview',{action:'controls',controls:{...r.controls,automatic:false}})
    if(['reload','latest','older'].includes(k))return execute(k)
    if(k==='dismiss'){pending=null;return paint()}
    if(k==='apply'&&pending)return execute('apply')
@@ -250,7 +340,7 @@ const marginDesk=(()=>{
    socket.onopen=()=>feedStatus('Connected')
    socket.onmessage=e=>{
     const data=JSON.parse(e.data)
-    if(data.revision!==r?.revision&&root.isConnected&&!busy){
+    if(data.revision!==r?.revision&&root.isConnected&&!busy&&!r?.historical){
      if(dirty||pending)feedStatus('Changed · refresh to review')
      else execute('reload')
     }
@@ -262,7 +352,7 @@ const marginDesk=(()=>{
    const expired=r&&r.stale.length===0&&Object.entries(r.stamps).some(([key,stamp])=>
      (r.positions.some(p=>p.symbol===key&&p.exposure)||r.collateral.some(a=>a.symbol===key&&a.pledged))&&
      stamp+r.stale_after<=r.now+(Date.now()-loaded)/1000)
-   if(!busy&&!pending&&!dirty&&r&&!document.hidden&&(expired||socket?.readyState!==1)){
+   if(!busy&&!pending&&!dirty&&r&&!r.historical&&!document.hidden&&(expired||socket?.readyState!==1)){
     loaded=Date.now();execute('reload')
    }
    setTimeout(sync,5000)
