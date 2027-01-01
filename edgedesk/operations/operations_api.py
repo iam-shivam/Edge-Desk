@@ -183,7 +183,8 @@ def router(app, store, token):
         for key in ("total", "indexed", "duplicates", "delivery_p95_ms"):
             if summary.get(key) is not None:
                 gauges[key] = summary[key]
-        return Response(telemetry.prometheus(gauges, signals()), headers={"Content-Type":CONTENT_TYPE})
+        text = telemetry.prometheus(gauges, signals()) + state.margin.metrics()
+        return Response(text, headers={"Content-Type":CONTENT_TYPE})
 
     @routes.get("/events")
     def events(after: Sequence = 0, before: Sequence | None = None,

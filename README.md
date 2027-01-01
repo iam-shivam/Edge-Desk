@@ -2,6 +2,10 @@
 
 A personal Python dashboard for comparing Indian equities, monitoring index options and simulating trades. The research service is read-only. The optional FastAPI backend accepts simulated orders only. No code path places broker orders.
 
+## Paper margin and collateral
+
+[Explore the offline example](Sample.html#margin) or start `PaperDesk.cmd` and open [Margin Centre](http://127.0.0.1:8787/#margin). Reserve and fill 350 INFY at ₹100, change the fictional mark to ₹80 and inspect the margin call. Pledge 50 GILT units to recover. The simulation keeps separate capital, can copy a FIX position snapshot, and never sends broker orders. [Walkthrough, formulas, team approvals and API](docs/MARGIN.md).
+
 ## Paper clearing and netting
 
 [Try the offline example](Sample.html#clearing) or start `PaperDesk.cmd` in demo mode. On [FIX gateway](http://127.0.0.1:8787/#fix), log on and send the default INFY buy. Open [Clearing & netting](http://127.0.0.1:8787/#clearing) to review the ₹4,000 payable and 40 shares receivable. Lock the batch, deliver half, simulate a failure and retry. The journal keeps the original settlement when later corrections or reversals arrive. [Walkthrough, ledger rules and API](docs/CLEARING.md).

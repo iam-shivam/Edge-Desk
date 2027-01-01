@@ -174,7 +174,7 @@ const accessDesk=(()=>{
   return current?`<button type="button" class="ac-user" data-tab="23" title="Account and access"><span class="dot"></span>${esc(current.username)} · ${esc(role(current.role))}</button>`:''
  }
  async function propose(operation,payload,revision){
-  if(!team()||!can(operation==='settle'?'settle':'approve'))throw Error('This account cannot submit this request.')
+  if(!team()||!can(operation==='margin'?'trade':operation==='settle'?'settle':'approve'))throw Error('This account cannot submit this request.')
   const data=await request(inbox,{operation,payload,revision},token)
   jump=data.item.id
   go(24)
@@ -205,7 +205,7 @@ const accessDesk=(()=>{
     note:'Request a new batch after checking the cash balance.'}]
  }
  const demo=()=>team()?'':notice('Read-only fictional example. Start <code>TeamDesk.cmd</code> for team access. On the first run, the launcher guides you through administrator setup.')
- const names={limits:'Trading limits',settle:'Settle due fills',calendar:'Settlement calendar',adjust:'Cash adjustment',action:'Corporate action'}
+ const names={margin:'Margin collateral',limits:'Trading limits',settle:'Settle due fills',calendar:'Settlement calendar',adjust:'Cash adjustment',action:'Corporate action'}
  const rights={admin:'Manage users, review requests and place paper orders.',risk:'Review requests, manage risk and propose changes.',
   trader:'Place paper orders and request settlement.',analyst:'Run research and compare strategies.',auditor:'Inspect records, approvals and access history.'}
  const roleList=r=>Object.entries(roles).map(([k,v])=>opt(k,v,r===k)).join('')
@@ -249,6 +249,8 @@ const accessDesk=(()=>{
  }
  function fields(a){
   const p=a.payload,preview=a.preview
+  if(a.operation==='margin')return field('Instrument',esc(p.symbol))+field('Request',esc(p.action))+
+    field('Mark',cash(preview.previous.mark))+field('Credit change',cash(preview.updated.eligible-preview.previous.eligible))
   const amount=a.operation==='adjust'?field('Signed adjustment',cash(p.amount))+field('Reason',esc(p.reason)):''
   const limits=a.operation==='limits'?field('Orders to cancel',preview?.cancelled?.length?
    preview.cancelled.map(esc).join(', '):'None'):''
@@ -267,6 +269,13 @@ const accessDesk=(()=>{
    batch+shares+change+balance
  }
  function reviewRows(a){
+  if(a.operation==='margin'){
+   const {previous,updated}=a.preview
+   return table(['Collateral','Before','Proposed'],[
+    ['Pledged units',previous.pledged,updated.pledged],
+    ['Haircut',previous.haircut/100+'%',updated.haircut/100+'%'],
+    ['Credit',cash(previous.eligible),cash(updated.eligible)]])
+  }
   if(a.operation==='limits'){
    const old=a.preview?.previous
    const labels={max_order:'Per order',max_symbol:'Per stock',max_gross:'Gross exposure',daily_loss:'Daily loss'}
@@ -278,7 +287,7 @@ const accessDesk=(()=>{
   return ''
  }
  const pending=a=>a.status==='PENDING'
- const stale=(a,data)=>a.revision!==data.revision||(a.operation!=='limits'&&a.version!==data.version)
+ const stale=(a,data)=>a.operation==='margin'?a.margin_stale:a.revision!==data.revision||(a.operation!=='limits'&&a.version!==data.version)
  const mine=(a,data)=>a.maker_id===data.me.id
  const status=(a,data)=>pending(a)&&stale(a,data)?badge('Stale','bad'):
   badge(a.status,({PENDING:'due',APPROVED:'ok',REJECTED:'bad'})[a.status]||'')
@@ -302,7 +311,7 @@ const accessDesk=(()=>{
   return `${title('Request #'+esc(a.id),status(a,data))}<h3>${esc(names[a.operation])}</h3>
    <p>Submitted by <strong>${esc(a.maker)}</strong> · ${dt(a.created)} IST</p>
    ${reviewRows(a)}<dl class="ac-facts">${fields(a)}
-    ${field('Account revision',esc(a.revision))}${a.operation!=='limits'?field('Book version',esc(a.version)):''}</dl>
+    ${field(a.operation==='margin'?'Margin revision':'Account revision',esc(a.revision))}${!['limits','margin'].includes(a.operation)?field('Book version',esc(a.version)):''}</dl>
    ${a.digest?`<details><summary>Request fingerprint</summary><code>${esc(a.digest)}</code></details>`:''}
    ${decisions(a,data)}`
  }

@@ -25,7 +25,7 @@ class Missing(LookupError):
 
 
 CHECKERS = {"admin", "risk"}
-OPERATIONS = {"limits", "action", "calendar", "adjust", "settle"}
+OPERATIONS = {"limits", "action", "calendar", "adjust", "settle", "margin"}
 TERMINAL = {"approve":"APPROVED", "reject":"REJECTED", "cancel":"CANCELLED"}
 
 
@@ -35,6 +35,10 @@ def _digest(value):
 
 
 def _maker(user, operation):
+    if operation == "margin":
+        if user["role"] not in ("trader", "admin"):
+            raise Denied("Only traders and administrators own margin books.")
+        return
     if operation not in OPERATIONS:
         raise ValueError("Unknown approval operation.")
     if user["role"] not in CHECKERS and not (user["role"] == "trader" and operation == "settle"):
@@ -125,7 +129,17 @@ class ApprovalStore:
             row = book._row(db, True)
             journal = _Journal(db, self.log, self.source)
             _, events, _ = settlement._history(db)
-            recent = list(reversed(journal.items.values()))
+            recent = []
+            for item in reversed(journal.items.values()):
+                if item["operation"] == "margin":
+                    if actor["role"] == "trader" and item["maker_id"] != user_id:
+                        continue
+                    if item["status"] == "PENDING":
+                        from edgedesk.risk.margin_schema import books
+                        current = db.scalar(select(books.c.revision).filter_by(
+                            account=self.source, owner=str(item["maker_id"]))) or 0
+                        item = dict(item, margin_stale=current != item["revision"])
+                recent.append(item)
             # Do not hide an actionable request behind a page of completed work.
             pending = [r for r in recent if r["status"] == "PENDING"]
             closed = [r for r in recent if r["status"] != "PENDING"]
@@ -135,6 +149,11 @@ class ApprovalStore:
     def _execute(db, book, settlement, row, proposal_id, data, *, preview):
         """A real domain validation with no writes, or the identical operation under lock."""
         op, payload = data["operation"], data["payload"]
+        if op == "margin":
+            from edgedesk.risk.margin_store import approve_in
+            if book.scanner or payload.get("expected") != data["revision"]:
+                raise Denied("A reviewed demo margin account is required.")
+            return approve_in(db, book.source, data["maker_id"], proposal_id, payload, preview=preview)
         if row["revision"] != data["revision"]:
             raise Conflict("Paper account revision changed. Review and submit a new proposal.")
         key = f"approval:{proposal_id}"  # API keys never contain a colon.
@@ -174,7 +193,8 @@ class ApprovalStore:
             if prior:
                 return prior
             p = journal.next
-            effect, _ = self._execute(db, book, settlement, row, p, command, preview=True)
+            effect, _ = self._execute(db, book, settlement, row, p,
+                                      dict(command, maker_id=user_id), preview=True)
             event = dict(command, id=p, maker_id=user_id, maker=maker["username"], maker_role=maker["role"],
                          created=book.clock().astimezone(IST).isoformat(), preview=effect)
             return journal.append(db, "PROPOSAL", p, user_id, key, fingerprint, event)

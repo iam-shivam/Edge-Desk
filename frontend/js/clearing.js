@@ -89,7 +89,7 @@ const clearingDesk=(()=>{
   return `<div class="row cl-head">
     <div class="actions">${badge(online?r.archived?'Archived session':'Paper FIX':'Recorded example','due')}
     ${badge(r.blocked?'Review FIX':'Reconciled',r.blocked?'bad':'ok')}<small>${r.epoch?esc(r.epoch.slice(0,8))+' · ':''}Revision ${r.revision}</small></div>
-    <div class="actions">${sessions}${nav(49,'FIX gateway')}${online?action('refresh','Refresh'):''}${action('export','Export report')}</div></div>
+    <div class="actions">${sessions}${nav(49,'FIX gateway')+nav(51,'Margin Centre')}${online?action('refresh','Refresh'):''}${action('export','Export report')}</div></div>
    <p class="cl-caption">${online?'Each FIX session clears separately. Deliveries leave the main paper portfolio unchanged.':'Read-only example · Buy 100 INFY at ₹100, then sell 40 at ₹101. Half the net obligation has been delivered.'}</p>
    <div role="status" aria-live="polite">${message?`<div class="ops-success">${esc(message)}</div>`:''}</div><div role="alert"></div>
    ${pending?review(pending):''}${metrics(r)}

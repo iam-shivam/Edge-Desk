@@ -50,6 +50,37 @@ class AccessTests(unittest.TestCase):
         return self.client.post(API+path, headers={"X-Edge-CSRF":self.csrf,
                                 "Idempotency-Key":secrets.token_hex(12)}, json=body)
 
+    def test_margin_collateral_requires_an_independent_checker_and_current_book(self):
+        self.login()
+        self.add("trader")
+        self.post("auth/logout",{})
+        self.login("staff")
+        command = dict(action="pledge",expected=0,symbol="GILT",qty=50)
+        self.assertEqual(self.post("paper/margin", command).status_code,403)
+        self.assertEqual(self.post("paper/margin/preview", command).json()["eligible"],450000)
+        payload = dict(operation="margin",payload=command,revision=0)
+        invalid = dict(payload,payload=dict(command,owner="owner"))
+        self.assertEqual(self.post("approvals",invalid).status_code,422)
+        first = self.post("approvals",payload).json()["item"]
+        second = self.post("approvals",payload).json()["item"]
+        self.assertEqual(self.client.get(API+"paper/margin").json()["eligible"],0)
+        path = f"approvals/{first['id']}/approve"
+        self.assertEqual(self.post(path,{}).status_code,403)
+        self.post("auth/logout",{})
+        self.login()
+        approved = self.post(path,{})
+        self.assertEqual(approved.status_code,200,approved.text[:160])
+        self.assertEqual(approved.json()["item"]["receipt"]["collateral"]["eligible"],450000)
+        self.assertEqual(self.client.get(API+"paper/margin").json()["eligible"],0)
+        self.assertEqual(self.post(f"approvals/{second['id']}/approve",{}).status_code,409)
+        self.assertTrue(self.client.get(API+"approvals").json()["items"][0]["margin_stale"])
+        self.post("auth/logout",{})
+        self.login("staff")
+        self.assertEqual(self.client.get(API+"paper/margin").json()["eligible"],450000)
+        self.assertEqual(self.post("paper/margin",dict(command,action="release",expected=1)).status_code,403)
+        self.assertEqual(self.post("paper/margin",dict(action="haircut",symbol="GILT",bp=0,
+                                                       expected=1)).status_code,403)
+
     def test_fix_simulations_are_scoped_to_each_trader(self):
         path = "paper/fix"
         self.assertEqual(self.client.get(API+path).status_code, 401)
@@ -66,6 +97,8 @@ class AccessTests(unittest.TestCase):
                          symbol="INFY", side="1", kind="2", tif="1", qty=40, price=10000)).status_code,200)
         book = self.client.get(API+path+"/clearing").json()
         self.assertEqual(book["outstanding"]["INFY"], 40)
+        margin = self.post("paper/margin",dict(expected=0, action="fund", amount=12345)).json()
+        self.assertEqual(margin["capital"], 1012345)
         self.post("auth/logout",{})
         self.login("staff")
         trader = self.client.get(API+path).json()
@@ -76,6 +109,9 @@ class AccessTests(unittest.TestCase):
             self.assertNotEqual(page["epoch"],owner["drop_copy"]["epoch"])
         self.assertFalse(trader["trace"])
         self.assertEqual(self.client.get(API+path+"/clearing").json()["executions"], [])
+        self.assertEqual(self.client.get(API+"paper/margin").json()["capital"], 1000000)
+        with self.client.websocket_connect("ws://127.0.0.1:8787/ws/v1/margin",headers={"origin":URL}) as ws:
+            self.assertEqual(ws.receive_json()["revision"],0)
         self.assertEqual(self.client.get(API+path+"/clearing?epoch="+book["epoch"]).status_code,409)
         self.assertEqual(self.post(path,cmd).status_code,409)
 

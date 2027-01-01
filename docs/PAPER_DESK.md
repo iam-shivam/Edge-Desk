@@ -2,6 +2,10 @@
 
 **Paper only.** This account has fictional capital, long-only holdings, a separate order book and a double-entry ledger. No endpoint sends an order to a broker. The earlier **Paper trades** tab still shows the scanner's separate, rule-based forward tests.
 
+## Margin Centre
+
+[Margin Centre](http://127.0.0.1:8787/#margin) provides a separate virtual margin account with simulated order holds, mark-to-market P&L, collateral, haircuts and deadline monitoring. See [the guided exercise](MARGIN.md) for the margin call and approval paths.
+
 ## FIX clearing
 
 [Clearing & netting](http://127.0.0.1:8787/#clearing) reads simulated FIX executions automatically. Review the net obligations, lock a date and deliver a whole or partial batch. The [clearing guide](CLEARING.md) explains rounding, closures, retries and reversals. The portfolio Settlement tab is unchanged.

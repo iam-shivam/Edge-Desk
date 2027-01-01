@@ -13,7 +13,7 @@ BASE = "/api/v1/approvals"
 Key = posttrade_api.Key
 Revision = Annotated[int, Field(ge=0, le=2**63-1)]
 Number = Annotated[int, Path(ge=1, le=2**63-1)]
-Operation = Literal["adjust", "action", "calendar", "settle", "limits"]
+Operation = Literal["adjust", "action", "calendar", "settle", "limits", "margin"]
 
 
 class Command(BaseModel):
@@ -27,6 +27,16 @@ class Proposal(Command):
     version: Revision | None = None
 
     def normalized(self):
+        if self.operation == "margin":
+            from edgedesk.risk.margin_api import Haircut, Transfer
+            model = Haircut if self.payload.get("action") == "haircut" else Transfer
+            try:
+                data = model.model_validate(self.payload).model_dump()
+            except ValidationError as exc:
+                raise HTTPException(422, "Check the proposed collateral change.") from exc
+            if self.revision != data["expected"] or self.version is not None:
+                raise HTTPException(422, "Use the reviewed margin revision.")
+            return dict(operation="margin", payload=data, revision=self.revision, version=None)
         if self.operation == "limits":
             if self.revision is None:
                 raise HTTPException(422, "Include the reviewed paper revision.")

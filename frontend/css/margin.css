@@ -1,0 +1,61 @@
+.mg{min-width:0;font-variant-numeric:tabular-nums}
+.mg .mg-intro{font-size:13px;margin:10px 0 16px}
+.mg h2{font-size:17px;font-weight:600;margin:0}
+.mg-grid,.mg-stats,.mg-assets,.mg-controls,.mg-sliders{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.mg-grid{margin-bottom:16px;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+.mg-grid>*{min-width:0}
+.mg .mg-gauge{display:grid;gap:18px;align-items:center;grid-template-columns:1fr 1fr;min-width:0;margin:0}
+.mg-gauge svg{display:block;width:100%;max-width:218px;margin:12px auto 0;overflow:visible}
+.mg-gauge svg path{fill:none;stroke-width:13px;stroke-linecap:round}
+.mg-gauge svg text{font-size:25px;font-weight:650;letter-spacing:-.5px}
+.mg-gauge svg .mg-small{font-size:11px;fill:var(--mute);letter-spacing:0;font-weight:500}
+.mg-values .row{font-size:13px;border-bottom:1px solid var(--border);padding:10px 0;gap:4px}
+.mg-values .row:last-child{border:0}
+.mg-values .row>span{color:#a8bcd0}
+.mg-tile,.mg-assets>div{min-width:0;padding:15px;background:var(--panel);border:1px solid var(--border);border-radius:12px}
+.mg-tile strong{display:block;font-size:clamp(18px,1.45vw,24px);font-weight:600;line-height:1.3;margin:6px 0}
+.mg .mg-nav{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.mg-nav button[aria-pressed=true]{background:#143635;color:var(--a);border-color:#256657}
+.mg .mg-foot,.mg .actions:not(.row .actions){margin-top:14px}
+.mg .mg-order,.mg form{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-top:15px}
+.mg .mg-order{padding-top:14px;border-top:1px solid var(--border);align-items:center}
+.mg .mg-order form{margin:0}
+.mg input,.mg select{width:100%;max-width:176px}
+.mg .mg-call{background:#2a1c28;border-color:#773847;color:#ffb1b9}
+.mg .mg-call p{color:#f0b6c0}
+.mg section{min-width:0}
+.mg .scroll table{min-width:0;width:100%}
+.mg .scroll th,.mg .scroll td{padding:10px 8px}
+.mg .mg-controls{grid-template-columns:1.45fr 1fr 1fr;gap:16px}
+.mg-controls label,.mg-assets label{flex:1 1 90px}
+.mg .mg-tools form{align-content:end}
+.mg-assets>div{background:#101926}
+.mg-assets .row{font-size:13px;gap:6px;padding:4px 0}
+.mg-track{width:100%;height:6px;background:#24364a;margin:10px 0;border-radius:4px}
+.mg-track span{display:block;height:100%;border-radius:inherit}
+.mg-sliders{grid-template-columns:repeat(3,minmax(0,1fr));margin:18px 0;gap:20px}
+.mg-sliders input{max-width:none;accent-color:var(--a);padding:0;margin:0}
+.mg-bars{margin:20px 0 8px;display:flex;align-items:flex-end;gap:4px;height:88px;background:repeating-linear-gradient(0deg,transparent,transparent 28px,#29374b 29px)}
+.mg-bars span{min-width:1px;max-width:38px;flex:1;border-radius:4px 4px 0 0}
+.mg fieldset{border:none;display:flex;gap:12px;flex-wrap:wrap}
+.mg .ops-review{scroll-margin-top:18px}
+@media(max-width:1250px){.mg .mg-gauge{grid-template-columns:1fr 1fr}.mg-grid{grid-template-columns:1fr}.mg .mg-controls{grid-template-columns:1fr 1fr}.mg-stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:850px){.mg-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mg-assets,.mg .mg-controls,.mg-sliders{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:620px){
+ .mg .mg-gauge{gap:12px;grid-template-columns:minmax(0,.9fr) minmax(0,1fr);padding:12px}
+ .mg .mg-gauge h2{font-size:14px}
+ .mg .mg-gauge .row{font-size:12px}
+ .mg-values .row{padding:6px 0}
+ .mg-tile{padding:10px}
+ .mg-tile strong{font-size:16px}
+ .mg-tile small{font-size:11px}
+ .mg .mg-nav button{padding:7px 9px;font-size:12px}
+ .mg form label,.mg form button{flex:1 1 110px}
+ .mg form input,.mg form select{max-width:100%}
+ .mg .scroll{overflow:visible;max-height:none}
+ .mg table,.mg tbody,.mg tr{display:block}
+ .mg .scroll thead{display:none}
+ .mg .scroll tr{padding:8px 0;border-top:1px solid var(--border)}
+ .mg .scroll td{display:flex;justify-content:space-between;text-align:right;gap:8px;flex-wrap:wrap;white-space:normal;border:none;padding:4px 0}
+ .mg td:before{content:attr(data-label);color:var(--mute);font-weight:400;margin-right:auto}
+}

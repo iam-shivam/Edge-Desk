@@ -4,6 +4,8 @@ Open **PaperDesk.cmd**, then [Portfolio risk](http://127.0.0.1:8787/#risk). One 
 
 **Sample.html** includes two fictional, precomputed reports. The original research server also shows examples. Only the local Paper Desk API stores private versions or runs background calculations. Positions and scenarios never submit or alter orders.
 
+[Margin Centre](MARGIN.md) models a separate fictional margin account. Portfolio risk snapshots remain research reports and do not feed collateral balances.
+
 ## Try it
 
 1. Inspect **Example · Equity basket**, then **Example · NIFTY iron condor**. Use **Positions** to check net sensitivities and the contribution of each holding to a selected shock. The examples are independent of your saved portfolios.

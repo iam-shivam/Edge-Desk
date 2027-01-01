@@ -37,6 +37,10 @@ Other checks
 - On a fresh session, try a 300-share INFY limit buy at ₹100. The ₹25,000 per-order limit rejects it. Check that cash and holdings are unchanged.
 - Use **Query** to request order status and **Ping** to exchange a TestRequest and Heartbeat. The fictional exchange advances when an order or a simulated market order arrives. Prices do not track the actual exchange.
 
+## Margin exercise
+
+Use **Margin Centre → Copy FIX positions** on a fresh virtual account to copy filled quantities, costs and marks. This does not move cash, update the gateway or copy working orders. See [Margin Centre](MARGIN.md) for the independent simulation.
+
 ## Trade corrections and trade busts
 
 Start from the cancelled remainder in the table above. In **Trade lifecycle** select **Correct** beside the 10-share fill. Leave the quantity at 10, change the price to ₹99.95 and choose **Price error**. Select **Preview impact**. The old cash balance remains in the header until you select **Confirm correction**. Next, choose **Bust trade** on that correction, preview the reversal and confirm it. On the [offline walkthrough](../Sample.html#fix) steps 5 and 6 show the same results.

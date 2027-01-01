@@ -47,6 +47,7 @@ from edgedesk.risk.risk_store import RiskStore, RiskWorker
 from edgedesk.settlement import statement_check
 from edgedesk.streaming.live_stream import LiveStream
 from edgedesk.trading.exchange import Exchange, delta
+from edgedesk.risk import margin_api, margin_store
 from edgedesk.trading import algorithm_api, exchange_api, fix_api, routing_api, intelligence_api
 from edgedesk.trading.intelligence_store import Intelligence
 from edgedesk.trading.exchange_journal import HistoryError
@@ -250,6 +251,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             hub.supervisor = supervisor
     else:
         supervisor = _hub.supervisor
+    margin = margin_store.Store(store.engine, source)
+    margin_enabled = source == "demo" and not store.scanner
     queue = Outbox(store.engine, source)
     dispatcher = OutboxWorker(queue)
     telemetry = observability.Telemetry()
@@ -295,6 +298,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                 dispatcher.start()
             if run_risk_worker:
                 risk_worker.start()
+                if margin_enabled:
+                    margin.start()
             if run_experiment_worker:
                 study_worker.start()
             if _hub is not None:
@@ -333,6 +338,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             if run_experiment_worker:
                 await run_in_threadpool(study_worker.stop)
             if run_risk_worker:
+                if margin_enabled:
+                    await run_in_threadpool(margin.close)
                 await run_in_threadpool(risk_worker.close)
             await run_in_threadpool(stream.close)
             if worker:
@@ -345,6 +352,8 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
                   docs_url=None, redoc_url=None)
     app.state.team = team
     app.state.release_admin_scope = _hub is None and source == "demo"
+    app.state.margin = margin
+    app.include_router(margin_api.router(margin, margin_enabled, token))
     app.state.daily_close = daily
     app.state.close_supervisor = supervisor
     app.include_router(close_api.router(daily, supervisor, _target, token))
@@ -595,6 +604,12 @@ def create_app(source="demo", store=None, run_dashboard=True, bus=None, run_risk
             return str(principal["id"]) if owner else True
         except SQLAlchemyError:
             return False
+
+    @app.websocket("/ws/v1/margin")
+    async def margin_socket(ws: WebSocket):
+        if not margin_enabled:
+            return await ws.close(code=1008)
+        await margin_api.subscribe(ws, margin, lambda: socket_authorized(ws, access.TRADE, owner=True))
 
     @app.websocket("/ws/v1/fix")
     async def fix_socket(ws: WebSocket):
